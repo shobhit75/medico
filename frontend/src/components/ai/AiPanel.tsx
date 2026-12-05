@@ -20,7 +20,7 @@ const QUICK_PROMPTS = [
   "Based on allergies, chronic conditions and documented medications, flag possible drug interactions to double-check.",
 ];
 
-export function AiPanel({ patientId, patientName }: { patientId: string; patientName: string }) {
+export function AiPanel({ patientId, patientName, initialFileId = "" }: { patientId: string; patientName: string; initialFileId?: string }) {
   const qc = useQueryClient();
   const [localExtras, setLocalExtras] = useState<Entry[]>([]);
   const [streaming, setStreaming] = useState<string | null>(null);
@@ -47,6 +47,10 @@ export function AiPanel({ patientId, patientName }: { patientId: string; patient
     queryFn: () => apiGet<FileRec[]>(`/patients/${patientId}/files`),
     enabled: allowed,
   });
+
+  useEffect(() => {
+    if (initialFileId) setFileId(initialFileId);
+  }, [initialFileId]);
 
   useEffect(() => {
     scrollRef.current?.scrollTo({ top: scrollRef.current.scrollHeight });
