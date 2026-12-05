@@ -10,6 +10,7 @@ interface AdmissionRow extends QueryResultRow {
   id: string;
   patient_id: string;
   patient_name: string;
+  assigned_clinician: string | null;
   ward_id: string;
   ward: string;
   bed_id: string;
@@ -63,6 +64,7 @@ const ADMISSION_SELECT = `
     a.id::text AS id,
     a.patient_id::text AS patient_id,
     p.full_name AS patient_name,
+    p.assigned_clinician::text AS assigned_clinician,
     w.id::text AS ward_id,
     COALESCE(w.name, a.ward_label, '') AS ward,
     b.id::text AS bed_id,
@@ -472,21 +474,20 @@ export function createAdmissionsRouter(database: Pool): Router {
       const admission = existing.rows[0];
       if (!admission) return { notFound: true as const, record: null, patientId: null, assignedClinician: null };
 
-      const now = new Date();
       await client.query(
         `
           UPDATE admissions
           SET status='discharged',
-              discharged_at=$2::timestamptz,
-              discharged_by=$3::uuid,
-              discharged_by_name=$4
+              discharged_at=now(),
+              discharged_by=$2::uuid,
+              discharged_by_name=$3
           WHERE id=$1::uuid AND status='admitted'
         `,
-        [idCheck.data, now, member.id, member.displayName],
+        [idCheck.data, member.id, member.displayName],
       );
       await client.query(
-        "UPDATE patients SET status='discharged', updated_at=$2::timestamptz WHERE id=$1::uuid",
-        [admission.patient_id, now],
+        "UPDATE patients SET status='discharged', updated_at=now() WHERE id=$1::uuid",
+        [admission.patient_id],
       );
       await insertAdmissionEvent(
         client,
@@ -494,7 +495,7 @@ export function createAdmissionsRouter(database: Pool): Router {
         admission.patient_id,
         `Discharged from ${admission.ward}, bed ${admission.bed}`,
         { admission_id: idCheck.data, ward_id: admission.ward_id, bed_id: admission.bed_id },
-        null,
+        admission.assigned_clinician,
       );
       await auditAdmission(client, member, "discharge", idCheck.data, {
         patient_id: admission.patient_id,
@@ -510,7 +511,7 @@ export function createAdmissionsRouter(database: Pool): Router {
         notFound: false as const,
         record: result.rows[0] ?? null,
         patientId: admission.patient_id,
-        assignedClinician: admission.admitted_by,
+        assignedClinician: admission.assigned_clinician,
       };
     });
 
