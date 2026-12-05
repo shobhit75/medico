@@ -320,6 +320,10 @@ def test_patient_portal_links_enforce_one_active_patient_and_user():
                 assert conn.execute(
                     "SELECT count(*) FROM roles WHERE code='patient'"
                 ).fetchone()[0] == 1
+                conn.execute(
+                    "INSERT INTO user_roles(user_id,role_code) VALUES(%s,'patient'),(%s,'patient')",
+                    (user_a, user_b),
+                )
 
                 conn.execute(
                     "INSERT INTO patients(id,mrn,full_name,date_of_birth,sex,created_by) VALUES(%s,%s,%s,%s,%s,%s)",
