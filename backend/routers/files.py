@@ -10,6 +10,7 @@ from starlette.concurrency import run_in_threadpool
 
 from lib.auth import current_member, ensure_patient_access
 from lib.db import db
+from lib.notifications import notify_user
 from models.files import FileRec
 from routers.patients import add_event
 from storage import APP_NAME, get_object, put_object
@@ -89,6 +90,15 @@ async def upload_file(
         size=result["size"], uploaded_by=member["user_id"], uploaded_by_name=member.get("name", ""),
     )
     await db.files.insert_one(record.model_dump())
+    await db.audit_logs.insert_one({
+        "actor_id": member["user_id"], "actor_name": member.get("name", ""),
+        "actor_role": member.get("role", ""), "action": "upload", "entity": "file",
+        "entity_id": record.id, "details": {"patient_id": patient_id, "category": category, "size": record.size},
+        "created_at": record.created_at,
+    })
+    doctor_id = patient.get("assigned_doctor_id", "")
+    if doctor_id and doctor_id != member.get("user_id"):
+        await notify_user(doctor_id, "document", "Patient document uploaded", "A document was added to an assigned patient record.", f"/patients/{patient_id}")
     await add_event(
         patient, "document", f"Document uploaded: {record.original_filename} ({record.category.replace('_', ' ')})",
         member, meta={"file_id": record.id, "category": record.category},
