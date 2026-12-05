@@ -11,6 +11,7 @@ import ClinicalOperations from "@/pages/ClinicalOperations";
 import HospitalResources from "@/pages/HospitalResources";
 import Reports from "@/pages/Reports";
 import AuditLogs from "@/pages/AuditLogs";
+import Notifications from "@/pages/Notifications";
 
 export default function App() {
   return (
@@ -27,6 +28,7 @@ export default function App() {
         <Route path="resources" element={<HospitalResources />} />
         <Route path="reports" element={<Reports />} />
         <Route path="audit" element={<AuditLogs />} />
+        <Route path="notifications" element={<Notifications />} />
         <Route path="users" element={<Staff />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Route>
