@@ -44,6 +44,15 @@ export function createApp(options: AppOptions = {}) {
   app.get("/openapi.json", (_request, response) => {
     response.status(200).json(openApiDocument);
   });
+  // Swagger UI ships a small inline bootstrap script. Permit it only on the
+  // documentation route; the rest of the API keeps Helmet's default CSP.
+  app.use("/docs", (_request, response, next) => {
+    response.setHeader(
+      "Content-Security-Policy",
+      "default-src 'self'; script-src 'self' 'unsafe-inline'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'self'; object-src 'none'; base-uri 'self'; frame-ancestors 'none'",
+    );
+    next();
+  });
   app.use("/docs", swaggerUi.serve, swaggerUi.setup(openApiDocument));
 
   app.get("/health/live", (_request, response) => {
