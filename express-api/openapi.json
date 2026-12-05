@@ -26,6 +26,10 @@
     {
       "name": "Waitlist",
       "description": "Clinician appointment wait-list and booking transitions"
+    },
+    {
+      "name": "Clinical",
+      "description": "Prescription records and diagnostic laboratory workflows"
     }
   ],
   "components": {
@@ -397,6 +401,192 @@
           "updated_at": {
             "type": "string",
             "format": "date-time"
+          }
+        }
+      },
+      "MedicationItem": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "medication_name",
+          "dose",
+          "frequency",
+          "duration_days",
+          "quantity"
+        ],
+        "properties": {
+          "medication_name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120
+          },
+          "strength": {
+            "type": "string",
+            "maxLength": 80
+          },
+          "dose": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80
+          },
+          "route": {
+            "type": "string",
+            "enum": [
+              "oral",
+              "topical",
+              "inhaled",
+              "intravenous",
+              "intramuscular",
+              "subcutaneous",
+              "other"
+            ]
+          },
+          "frequency": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "duration_days": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 365
+          },
+          "quantity": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 10000
+          },
+          "refills": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 12
+          },
+          "instructions": {
+            "type": "string",
+            "maxLength": 1000
+          }
+        }
+      },
+      "PrescriptionCreate": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "patient_id",
+          "items"
+        ],
+        "properties": {
+          "patient_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "diagnosis": {
+            "type": "string",
+            "maxLength": 500
+          },
+          "items": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 30,
+            "items": {
+              "$ref": "#/components/schemas/MedicationItem"
+            }
+          }
+        }
+      },
+      "LabOrderCreate": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "patient_id",
+          "test_name"
+        ],
+        "properties": {
+          "patient_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "test_name": {
+            "type": "string",
+            "minLength": 2,
+            "maxLength": 160
+          },
+          "specimen": {
+            "type": "string",
+            "maxLength": 100
+          },
+          "priority": {
+            "type": "string",
+            "enum": [
+              "routine",
+              "urgent",
+              "stat"
+            ]
+          },
+          "notes": {
+            "type": "string",
+            "maxLength": 1000
+          }
+        }
+      },
+      "LabObservation": {
+        "type": "object",
+        "required": [
+          "id",
+          "lab_order_id",
+          "display",
+          "observed_at"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "lab_order_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "code": {
+            "type": "string"
+          },
+          "display": {
+            "type": "string"
+          },
+          "value_numeric": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "value_text": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "unit_code": {
+            "type": "string"
+          },
+          "reference_low": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "reference_high": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "observed_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "observed_by": {
+            "type": "string"
+          },
+          "observed_by_name": {
+            "type": "string"
           }
         }
       }
@@ -1103,6 +1293,352 @@
           },
           "409": {
             "description": "Invalid transition or appointment reference"
+          }
+        }
+      }
+    },
+    "/api/prescriptions": {
+      "get": {
+        "tags": [
+          "Clinical"
+        ],
+        "summary": "List prescription records visible to the authenticated staff member",
+        "parameters": [
+          {
+            "name": "patient_id",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 500
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Prescription records"
+          },
+          "403": {
+            "description": "Clinical role required"
+          },
+          "422": {
+            "description": "Invalid patient ID"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Clinical"
+        ],
+        "summary": "Issue a prescription for an active patient",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PrescriptionCreate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Prescription issued"
+          },
+          "403": {
+            "description": "Prescriber role and active clinician record required"
+          },
+          "404": {
+            "description": "Patient not found"
+          },
+          "409": {
+            "description": "Patient discharged"
+          },
+          "422": {
+            "description": "Invalid prescription payload"
+          }
+        }
+      }
+    },
+    "/api/prescriptions/{prescriptionId}/discontinue": {
+      "post": {
+        "tags": [
+          "Clinical"
+        ],
+        "summary": "Discontinue an issued prescription",
+        "parameters": [
+          {
+            "name": "prescriptionId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Discontinued prescription"
+          },
+          "403": {
+            "description": "Prescriber role required"
+          },
+          "404": {
+            "description": "Issued prescription not found"
+          },
+          "409": {
+            "description": "Prescription already discontinued"
+          }
+        }
+      }
+    },
+    "/api/lab-orders": {
+      "get": {
+        "tags": [
+          "Clinical"
+        ],
+        "summary": "List diagnostic lab orders",
+        "parameters": [
+          {
+            "name": "patient_id",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "ordered",
+                "collected",
+                "processing",
+                "completed",
+                "cancelled"
+              ]
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 500
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Lab orders"
+          },
+          "403": {
+            "description": "Laboratory role required"
+          },
+          "422": {
+            "description": "Invalid query"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Clinical"
+        ],
+        "summary": "Create a diagnostic order",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LabOrderCreate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Lab order created"
+          },
+          "403": {
+            "description": "Clinical role required"
+          },
+          "404": {
+            "description": "Patient not found"
+          },
+          "422": {
+            "description": "Invalid order payload"
+          }
+        }
+      }
+    },
+    "/api/lab-orders/{orderId}/status": {
+      "patch": {
+        "tags": [
+          "Clinical"
+        ],
+        "summary": "Apply a valid laboratory workflow transition",
+        "parameters": [
+          {
+            "name": "orderId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "status"
+                ],
+                "properties": {
+                  "status": {
+                    "type": "string",
+                    "enum": [
+                      "ordered",
+                      "collected",
+                      "processing",
+                      "completed",
+                      "cancelled"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Updated lab order"
+          },
+          "403": {
+            "description": "Lab staff role required"
+          },
+          "404": {
+            "description": "Lab order not found"
+          },
+          "409": {
+            "description": "Invalid transition or no structured observations"
+          }
+        }
+      }
+    },
+    "/api/lab-orders/{orderId}/observations": {
+      "get": {
+        "tags": [
+          "Clinical"
+        ],
+        "summary": "Read structured lab observations",
+        "parameters": [
+          {
+            "name": "orderId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Lab observations",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/LabObservation"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Lab staff role required"
+          },
+          "404": {
+            "description": "Lab order not found"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Clinical"
+        ],
+        "summary": "Record structured diagnostic observations",
+        "parameters": [
+          {
+            "name": "orderId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "observations"
+                ],
+                "properties": {
+                  "observations": {
+                    "type": "array",
+                    "minItems": 1,
+                    "maxItems": 100,
+                    "items": {
+                      "$ref": "#/components/schemas/LabObservation"
+                    }
+                  },
+                  "complete": {
+                    "type": "boolean",
+                    "default": false
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Observations recorded"
+          },
+          "403": {
+            "description": "Lab staff role required"
+          },
+          "404": {
+            "description": "Lab order not found"
+          },
+          "409": {
+            "description": "Order must be processing"
+          },
+          "422": {
+            "description": "Invalid observation or reference range"
           }
         }
       }
