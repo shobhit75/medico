@@ -80,6 +80,9 @@ def test_invoice_and_payment_use_positive_integer_minor_units():
     assert invoice.lines[0].quantity * invoice.lines[0].unit_price_minor == 25000
     with pytest.raises(ValidationError):
         PaymentCreate(amount_minor=0, method="upi")
+    with pytest.raises(ValidationError):
+        PaymentCreate(amount_minor=100, method="card_terminal", reference="4111 1111 1111 1111")
+    assert PaymentCreate(amount_minor=100, method="upi", reference="UPI-TXN-98765").reference == "UPI-TXN-98765"
 
 
 def test_department_code_is_validated():
