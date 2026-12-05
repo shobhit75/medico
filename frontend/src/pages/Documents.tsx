@@ -1,7 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { Link } from "react-router-dom";
 import { toast } from "sonner";
-import { apiDelete, apiGet } from "@/lib/api";
+import { apiDelete, apiDownload, apiGet } from "@/lib/api";
 import type { FileRec } from "@/lib/types";
 import { CATEGORY_LABEL } from "@/lib/status";
 import { fmtDate } from "@/lib/format";
@@ -51,7 +51,7 @@ export default function Documents() {
                 </p>
               </div>
               <Badge variant="outline">{CATEGORY_LABEL[file.category] ?? file.category}</Badge>
-              <Button size="xs" variant="outline" onClick={() => { window.open(`/api/files/${file.id}/download`, "_blank", "noopener,noreferrer"); }}>Download</Button>
+              <Button size="xs" variant="outline" onClick={() => apiDownload(`/files/${file.id}/download`, file.original_filename).catch((err) => toast.error(err instanceof Error ? err.message : "Download failed"))}>Download</Button>
               <Button size="xs" variant="ghost" disabled={remove.isPending} onClick={() => {
                 if (window.confirm("Remove this document from the active patient registry?")) remove.mutate(file.id);
               }}>Delete</Button>
