@@ -128,18 +128,52 @@ postgresTest("uses the PostgreSQL exclusion constraint for concurrent overlappin
       changed_by: adminId,
     });
 
-    const completed = await fetch(`${baseUrl}/api/appointments/${created.id}/status`, {
+    const checkedIn = await fetch(`${baseUrl}/api/appointments/${created.id}/status`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
       body: JSON.stringify({ to_status: "checked_in" }),
     });
+    expect(checkedIn.status).toBe(200);
+
+    const consultation = await fetch(`${baseUrl}/api/appointments/${created.id}/status`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ to_status: "in_consultation" }),
+    });
+    expect(consultation.status).toBe(200);
+
+    const encounterBeforeCompletion = await pool.query(
+      "SELECT id::text AS id, patient_id::text AS patient_id, appointment_id::text AS appointment_id, clinician_id::text AS clinician_id, ended_at FROM encounters WHERE appointment_id=$1::uuid",
+      [created.id],
+    );
+    expect(encounterBeforeCompletion.rows).toHaveLength(1);
+    const encounter = encounterBeforeCompletion.rows[0];
+    expect(encounter).toMatchObject({
+      patient_id: patientId,
+      appointment_id: created.id,
+      clinician_id: doctorId,
+      ended_at: null,
+    });
+
+    const completed = await fetch(`${baseUrl}/api/appointments/${created.id}/status`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({ to_status: "completed" }),
+    });
     expect(completed.status).toBe(200);
+
+    const encounterAfterCompletion = await pool.query(
+      "SELECT ended_at FROM encounters WHERE id=$1::uuid",
+      [encounter.id],
+    );
+    expect(encounterAfterCompletion.rows[0]?.ended_at).toBeTruthy();
   } finally {
     await pool.query("DELETE FROM user_notifications WHERE user_id = $1::uuid", [doctorId]);
     await pool.query(
-      "DELETE FROM audit_events WHERE entity_type = 'appointment' AND entity_id IN (SELECT id::text FROM appointments WHERE patient_id = $1::uuid)",
+      "DELETE FROM audit_events WHERE entity_type IN ('appointment','encounter') AND (entity_id IN (SELECT id::text FROM appointments WHERE patient_id = $1::uuid) OR entity_id IN (SELECT id::text FROM encounters WHERE patient_id = $1::uuid))",
       [patientId],
     );
+    await pool.query("DELETE FROM encounters WHERE patient_id = $1::uuid", [patientId]);
     await pool.query(
       "DELETE FROM appointment_status_history WHERE appointment_id IN (SELECT id FROM appointments WHERE patient_id = $1::uuid)",
       [patientId],
