@@ -41,7 +41,7 @@ REQUIRED_COLUMNS = {
     "lab_observations": {"id", "lab_order_id", "code", "display", "value_numeric", "value_text", "unit_code", "reference_low", "reference_high", "observed_at", "observed_by", "observed_by_name"},
     "admissions": {"id", "patient_id", "bed_id", "diagnosis", "notes", "status", "admitted_by", "discharged_by", "ward_label", "bed_label"},
     "invoices": {"id", "patient_id", "currency", "total_minor", "paid_minor", "status", "due_date", "notes", "created_by", "created_by_name"},
-    "payments": {"id", "invoice_id", "amount_minor", "method", "provider_reference", "received_by", "received_by_name", "received_at"},
+    "payments": {"id", "invoice_id", "amount_minor", "method", "provider_reference", "received_by", "received_by_name", "received_at", "idempotency_key"},
     "patient_consents": {"id", "patient_id", "purpose", "granted", "source", "reference_code", "recorded_by", "recorded_by_name", "valid_from", "valid_until", "revoked_at"},
     "clinical_documents": {"id", "patient_id", "storage_key", "media_type", "category", "original_filename", "byte_size", "uploaded_by", "uploaded_by_name", "is_deleted"},
     "departments": {"id", "code", "name", "description", "active"},
