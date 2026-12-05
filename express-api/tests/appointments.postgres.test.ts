@@ -135,23 +135,30 @@ postgresTest("uses the PostgreSQL exclusion constraint for concurrent overlappin
     });
     expect(completed.status).toBe(200);
   } finally {
+    await pool.query("DELETE FROM user_notifications WHERE user_id = $1::uuid", [doctorId]);
     await pool.query(
-      `
-        DELETE FROM user_notifications WHERE user_id = $1::uuid;
-        DELETE FROM audit_events
-        WHERE entity_type = 'appointment'
-          AND entity_id IN (SELECT id::text FROM appointments WHERE patient_id = $2::uuid);
-        DELETE FROM appointment_status_history
-        WHERE appointment_id IN (SELECT id FROM appointments WHERE patient_id = $2::uuid);
-        DELETE FROM appointments WHERE patient_id = $2::uuid;
-        DELETE FROM patient_events WHERE patient_id = $2::uuid;
-        DELETE FROM patients WHERE id = $2::uuid;
-        DELETE FROM clinicians WHERE user_id = $1::uuid;
-        DELETE FROM user_roles WHERE user_id IN ($1::uuid, $3::uuid);
-        DELETE FROM audit_events WHERE actor_id IN ($1::uuid, $3::uuid);
-        DELETE FROM app_users WHERE id IN ($1::uuid, $3::uuid);
-      `,
-      [doctorId, patientId, adminId],
+      "DELETE FROM audit_events WHERE entity_type = 'appointment' AND entity_id IN (SELECT id::text FROM appointments WHERE patient_id = $1::uuid)",
+      [patientId],
+    );
+    await pool.query(
+      "DELETE FROM appointment_status_history WHERE appointment_id IN (SELECT id FROM appointments WHERE patient_id = $1::uuid)",
+      [patientId],
+    );
+    await pool.query("DELETE FROM appointments WHERE patient_id = $1::uuid", [patientId]);
+    await pool.query("DELETE FROM patient_events WHERE patient_id = $1::uuid", [patientId]);
+    await pool.query("DELETE FROM patients WHERE id = $1::uuid", [patientId]);
+    await pool.query("DELETE FROM clinicians WHERE user_id = $1::uuid", [doctorId]);
+    await pool.query(
+      "DELETE FROM user_roles WHERE user_id IN ($1::uuid, $2::uuid)",
+      [doctorId, adminId],
+    );
+    await pool.query(
+      "DELETE FROM audit_events WHERE actor_id IN ($1::uuid, $2::uuid)",
+      [doctorId, adminId],
+    );
+    await pool.query(
+      "DELETE FROM app_users WHERE id IN ($1::uuid, $2::uuid)",
+      [doctorId, adminId],
     );
   }
 });
