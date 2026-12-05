@@ -67,18 +67,41 @@ async def _validate_doctor(doctor_id: str) -> str:
 async def _check_slot(doctor_id: str, scheduled_at: datetime, exclude_id: str | None = None) -> None:
     if not doctor_id:
         return
+
+    # A doctor's configured weekly schedule is authoritative once at least one day
+    # has been configured. Doctors without any saved rules retain legacy scheduling.
+    rules = await db.doctor_availability.find(
+        {"doctor_id": doctor_id, "active": True}
+    ).to_list(7)
+    slot_minutes = 30
+    if rules:
+        zone = ZoneInfo(os.getenv("APP_TZ", "Asia/Kolkata"))
+        local_start = scheduled_at.astimezone(zone)
+        day_rules = [rule for rule in rules if rule["weekday"] == local_start.weekday()]
+        if not day_rules:
+            raise HTTPException(status_code=409, detail="Clinician is not available on this weekday")
+        rule = day_rules[0]
+        start_of_day = local_start.hour * 60 + local_start.minute
+        opening = int(rule["start_time"][:2]) * 60 + int(rule["start_time"][3:])
+        closing = int(rule["end_time"][:2]) * 60 + int(rule["end_time"][3:])
+        slot_minutes = int(rule.get("slot_minutes", 30))
+        if start_of_day < opening or start_of_day + slot_minutes > closing:
+            raise HTTPException(status_code=409, detail="Appointment falls outside the clinician's working hours")
+        if (start_of_day - opening) % slot_minutes != 0:
+            raise HTTPException(status_code=409, detail=f"Appointment must start on a {slot_minutes}-minute schedule boundary")
+
     query = {
         "doctor_id": doctor_id,
         "scheduled_at": {
-            "$gt": scheduled_at - timedelta(minutes=29),
-            "$lt": scheduled_at + timedelta(minutes=29),
+            "$gt": scheduled_at - timedelta(minutes=slot_minutes - 1),
+            "$lt": scheduled_at + timedelta(minutes=slot_minutes - 1),
         },
         "status": {"$in": ACTIVE_SLOT_STATUSES},
     }
     if exclude_id:
         query["id"] = {"$ne": exclude_id}
     if await db.appointments.find_one(query, {"_id": 0, "id": 1}):
-        raise HTTPException(status_code=409, detail="Clinician already has an appointment within this 30-minute slot")
+        raise HTTPException(status_code=409, detail="Clinician already has an appointment in this time slot")
 
 
 @router.get("/appointments", response_model=list[Appointment])
