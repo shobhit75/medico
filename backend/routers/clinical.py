@@ -278,6 +278,11 @@ async def billing_patient_lookup(q: str, member: dict = Depends(current_member))
         ]},
         {"_id": 0, "id": 1, "mrn": 1, "full_name": 1},
     ).sort("full_name", 1).to_list(50)
+    # Record that a billing user searched the patient index without copying
+    # the search term or patient identifiers into the audit trail.
+    await _audit(member, "lookup", "patient_registry", "billing", {
+        "query_length": len(term), "result_count": len(docs),
+    })
     return docs
 
 

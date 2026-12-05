@@ -1,5 +1,8 @@
 import { lazy, Suspense, type ComponentType } from "react";
-import { Navigate, Route, Routes } from "react-router-dom";
+import { Navigate, Route, Routes, useLocation } from "react-router-dom";
+import { useQuery } from "@tanstack/react-query";
+import { apiGet } from "@/lib/api";
+import type { Member, StaffRole } from "@/lib/types";
 import { Show, SignIn, SignUp, RedirectToSignIn } from "@clerk/react";
 import AppLayout from "@/components/layout/AppLayout";
 
@@ -23,6 +26,34 @@ function Page({ component: Component }: { component: ComponentType }) {
   );
 }
 
+const ALL_ROLES: StaffRole[] = ["admin", "doctor", "nurse", "front_desk", "lab_technician", "billing_officer"];
+const PATIENT_ROLES: StaffRole[] = ["admin", "doctor", "nurse", "front_desk"];
+const CLINICAL_ROLES: StaffRole[] = ["admin", "doctor", "nurse"];
+const REPORT_ROLES: StaffRole[] = ["admin", "doctor", "nurse", "front_desk"];
+
+function RoleGuard({ roles, children }: { roles: StaffRole[]; children: React.ReactNode }) {
+  const location = useLocation();
+  const { data: member, isPending, isError } = useQuery({
+    queryKey: ["me"],
+    queryFn: () => apiGet<Member>("/me"),
+    retry: false,
+    staleTime: 60_000,
+  });
+
+  if (isPending) {
+    return <div className="grid min-h-48 place-items-center text-sm text-muted-foreground">Verifying workspace access…</div>;
+  }
+  if (isError || !member) {
+    return <div role="alert" className="rounded-lg border p-4 text-sm text-muted-foreground">
+      MediCore could not verify your staff role. Refresh the page or sign in again.
+    </div>;
+  }
+  if (!roles.includes(member.role)) {
+    return <Navigate to="/" replace state={{ deniedPath: location.pathname }} />;
+  }
+  return <>{children}</>;
+}
+
 export default function App() {
   return (
     <Routes>
@@ -30,16 +61,16 @@ export default function App() {
       <Route path="/sign-up/*" element={<div className="grid min-h-svh place-items-center"><SignUp /></div>} />
       <Route element={<><Show when="signed-in"><AppLayout /></Show><Show when="signed-out"><RedirectToSignIn /></Show></>}>
         <Route index element={<Page component={Dashboard} />} />
-        <Route path="patients" element={<Page component={Patients} />} />
-        <Route path="patients/:patientId" element={<Page component={PatientDetail} />} />
-        <Route path="appointments" element={<Page component={Appointments} />} />
-        <Route path="documents" element={<Page component={Documents} />} />
-        <Route path="clinical" element={<Page component={ClinicalOperations} />} />
-        <Route path="resources" element={<Page component={HospitalResources} />} />
-        <Route path="reports" element={<Page component={Reports} />} />
-        <Route path="audit" element={<Page component={AuditLogs} />} />
+        <Route path="patients" element={<RoleGuard roles={PATIENT_ROLES}><Page component={Patients} /></RoleGuard>} />
+        <Route path="patients/:patientId" element={<RoleGuard roles={PATIENT_ROLES}><Page component={PatientDetail} /></RoleGuard>} />
+        <Route path="appointments" element={<RoleGuard roles={PATIENT_ROLES}><Page component={Appointments} /></RoleGuard>} />
+        <Route path="documents" element={<RoleGuard roles={PATIENT_ROLES}><Page component={Documents} /></RoleGuard>} />
+        <Route path="clinical" element={<RoleGuard roles={ALL_ROLES}><Page component={ClinicalOperations} /></RoleGuard>} />
+        <Route path="resources" element={<RoleGuard roles={CLINICAL_ROLES}><Page component={HospitalResources} /></RoleGuard>} />
+        <Route path="reports" element={<RoleGuard roles={REPORT_ROLES}><Page component={Reports} /></RoleGuard>} />
+        <Route path="audit" element={<RoleGuard roles={["admin"]}><Page component={AuditLogs} /></RoleGuard>} />
         <Route path="notifications" element={<Page component={Notifications} />} />
-        <Route path="users" element={<Page component={Staff} />} />
+        <Route path="users" element={<RoleGuard roles={["admin"]}><Page component={Staff} /></RoleGuard>} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Route>
     </Routes>
