@@ -43,6 +43,10 @@ jobs:
           cache: npm
           cache-dependency-path: frontend/package-lock.json
       - run: npm ci
+      - name: Report dependency advisories
+        run: |
+          npm audit --json > /tmp/medicore-npm-audit.json || true
+          node -e "const a=JSON.parse(require('fs').readFileSync('/tmp/medicore-npm-audit.json','utf8')); console.log('npm audit totals:', JSON.stringify(a.metadata?.vulnerabilities ?? {})); for (const [name,v] of Object.entries(a.vulnerabilities ?? {})) console.log(JSON.stringify({name,severity:v.severity,isDirect:v.isDirect,range:v.range,fixAvailable:v.fixAvailable,via:v.via.map(x=>typeof x === 'string' ? x : x.title)}))"
       - run: npm run typecheck
       - run: npm run lint
       - run: npm run build
