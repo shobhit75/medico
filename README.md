@@ -9,12 +9,12 @@ Hospital, appointment and patient-care management workspace built with React, Ty
 - Clerk sign-in/sign-up and backend-verified session tokens.
 - Staff roles: administrator, doctor, nurse and front desk.
 - Patient registration, registry search/filtering, patient details, clinical notes and status transitions.
-- Appointment booking, check-in, consultation lifecycle, cancellation, rescheduling, clinician ownership checks and 30-minute conflict checking.
+- Appointment booking, check-in, consultation lifecycle, cancellation, rescheduling, clinician ownership checks, weekly availability rules and configurable slot conflict checking.
 - Patient documents stored through the configured object-storage integration and served through authenticated backend downloads.
 - Patient-scoped AI chat, record summary and document extraction when an LLM integration is configured.
 - Prescriptions with structured medication instructions and clinician-only issue/discontinue operations.
 - Laboratory orders with priority, specimen, result summary and validated status transitions.
-- Inpatient admissions with active patient and bed collision checks and doctor/admin discharge.
+- Inpatient admissions with registered ward/bed selection, live availability display, active-patient and bed collision checks, and doctor/admin discharge.
 - Invoices with integer minor-unit amounts, issue workflow, payment recording and concurrency-safe balance updates. This is a ledger record, not a payment gateway; no card data is collected.
 - Append-only audit entries for patient changes, appointments, role changes, documents, prescriptions, laboratory, admissions and billing operations.
 - Per-user in-app notifications for assigned-clinician patient updates, appointments, documents and role changes.
@@ -160,7 +160,7 @@ npx playwright install chromium
 npx playwright test --project=desktop
 ```
 
-The end-to-end tests require the backend, MongoDB, Clerk test credentials and frontend dev server to be configured. Do not treat skipped tests as passing.
+The committed E2E smoke test starts Vite without backend/Clerk credentials and verifies that the user receives a clear setup message. Full authenticated workflows still require a test Clerk tenant, a disposable MongoDB database and seeded fictional patients; configure these separately before claiming authenticated E2E coverage. Do not treat skipped tests as passing.
 
 ## Assessment coverage plan
 
@@ -180,7 +180,7 @@ The assessment PDF currently available in the project conversation contains only
 12. Document storage and retrieval
 13. Notifications and AI-assisted workflows
 14. Audit trail, validation and security controls
-15. Notifications, audit trail, reporting, unit/integration/E2E tests, deployment documentation and demo
+15. Unit/integration/E2E test coverage, CI quality gates, deployment documentation and working demonstration
 
 ## Production readiness checklist (not yet certified)
 
