@@ -14,6 +14,8 @@ from models.clinical import (
     PrescriptionCreate,
 )
 from models.resources import DoctorAvailabilityCreate, DepartmentCreate
+from routers.files import _validate_payload
+from routers.operations import _local_range
 
 
 def test_doctor_access_is_limited_to_assigned_patients():
@@ -94,3 +96,28 @@ def test_doctor_availability_rejects_inverted_and_invalid_windows():
         DoctorAvailabilityCreate(weekday=7, start_time="09:00", end_time="17:00")
     rule = DoctorAvailabilityCreate(weekday=0, start_time="09:00", end_time="17:00", slot_minutes=30)
     assert rule.slot_minutes == 30
+
+
+def test_file_validation_rejects_extension_spoofing_and_invalid_payloads():
+    with pytest.raises(HTTPException) as exc:
+        _validate_payload("pdf", b"not a PDF")
+    assert exc.value.status_code == 415
+    with pytest.raises(HTTPException):
+        _validate_payload("png", b"not a PNG")
+    with pytest.raises(HTTPException):
+        _validate_payload("json", b"{ invalid")
+    with pytest.raises(HTTPException):
+        _validate_payload("txt", b"\\xff\\xfe")
+    _validate_payload("txt", b"UTF-8 clinical document")
+    _validate_payload("json", b'{"ok": true}')
+
+
+def test_report_range_uses_hospital_timezone_and_rejects_invalid_range(monkeypatch):
+    monkeypatch.setenv("APP_TZ", "Asia/Kolkata")
+    start, end = _local_range("2026-12-01", "2026-12-02")
+    assert start.isoformat().startswith("2026-11-30T18:30:00")
+    assert end.isoformat().startswith("2026-12-02T18:30:00")
+    with pytest.raises(HTTPException):
+        _local_range("2026-12-10", "2026-12-01")
+    with pytest.raises(HTTPException):
+        _local_range("2025-01-01", "2026-12-31")
