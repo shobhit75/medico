@@ -1,5 +1,5 @@
 import { NavLink } from "react-router-dom";
-import { BarChart3, Building2, CalendarDays, FileText, HeartPulse, LayoutDashboard, ScrollText, ShieldCheck, Stethoscope, Users } from "lucide-react";
+import { BarChart3, Bell, Building2, CalendarDays, FileText, HeartPulse, LayoutDashboard, ScrollText, ShieldCheck, Stethoscope, Users } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { UserButton } from "@clerk/react";
 import { useQuery } from "@tanstack/react-query";
@@ -18,6 +18,7 @@ const ITEMS: NavItem[] = [
   { to: "/clinical", label: "Clinical operations", icon: Stethoscope },
   { to: "/resources", label: "Hospital resources", icon: Building2 },
   { to: "/reports", label: "Reports", icon: BarChart3 },
+  { to: "/notifications", label: "Notifications", icon: Bell },
   { to: "/audit", label: "Audit log", icon: ScrollText, adminOnly: true },
   { to: "/users", label: "Users & roles", icon: ShieldCheck, adminOnly: true },
 ];
