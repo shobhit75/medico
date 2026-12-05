@@ -124,6 +124,17 @@ postgresTest("prevents two concurrent admissions from occupying the same bed and
     expect(bedList.status).toBe(200);
     const beds = await bedList.json() as Array<{ id: string; occupied: boolean }>;
     expect(beds.find((bed) => bed.id === bedId)?.occupied).toBe(false);
+
+    // A discharged bed and patient can be admitted again; the partial
+    // uniqueness indexes block concurrent active occupancy, not readmission.
+    const readmission = await fetch(`${baseUrl}/api/admissions`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(createPayload(patientB)),
+    });
+    expect(readmission.status).toBe(201);
+    const readmitted = await readmission.json() as { id: string; status: string };
+    expect(readmitted.status).toBe("admitted");
   } finally {
     await pool.query(
       "DELETE FROM audit_events WHERE entity_type='admission' AND entity_id IN (SELECT id::text FROM admissions WHERE patient_id IN ($1::uuid,$2::uuid))",
