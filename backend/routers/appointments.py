@@ -5,7 +5,7 @@ from datetime import datetime, timedelta, timezone
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, field_validator
 
-from lib.auth import current_member
+from lib.auth import current_member, ensure_patient_access
 from lib.db import db
 from lib.notify import email_appointment_cancellation, email_appointment_confirmation
 from models.appointments import Appointment, AppointmentCreate, AppointmentStatusUpdate
