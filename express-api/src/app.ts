@@ -1,0 +1,72 @@
+import { clerkMiddleware } from "@clerk/express";
+import cors from "cors";
+import express from "express";
+import helmet from "helmet";
+import type { Pool } from "pg";
+import type { RequestHandler } from "express";
+
+import { requireMember } from "./auth/member.js";
+import { pool } from "./db/pool.js";
+import { createPatientsRouter } from "./routes/patients.js";
+
+export interface AppOptions {
+  database?: Pool;
+  memberMiddleware?: RequestHandler;
+}
+
+export function createApp(options: AppOptions = {}) {
+  const database = options.database ?? pool;
+  const app = express();
+
+  // Clerk must run before route/auth middleware so getAuth() can inspect
+  // the verified bearer token supplied by the existing React provider.
+  if (!options.memberMiddleware && process.env.CLERK_SECRET_KEY && process.env.CLERK_PUBLISHABLE_KEY) {
+    app.use(clerkMiddleware());
+  }
+
+  const allowedOrigins = (process.env.CORS_ORIGINS ?? "http://localhost:3000")
+    .split(",")
+    .map((origin) => origin.trim())
+    .filter(Boolean);
+
+  app.disable("x-powered-by");
+  app.use(helmet());
+  app.use(cors({ origin: allowedOrigins, credentials: true }));
+  app.use(express.json({ limit: "1mb", strict: true }));
+
+  app.get("/health/live", (_request, response) => {
+    response.status(200).json({ status: "ok", service: "medicore-express-api" });
+  });
+
+  app.get("/health/ready", async (_request, response) => {
+    try {
+      await database.query("SELECT 1");
+      response.status(200).json({ status: "ready", database: "connected" });
+    } catch {
+      response.status(503).json({ status: "not_ready", database: "unavailable" });
+    }
+  });
+
+  app.use("/api", options.memberMiddleware ?? requireMember(database));
+  app.use("/api/patients", createPatientsRouter(database));
+
+  app.use((_request, response) => {
+    response.status(404).json({ error: "not_found" });
+  });
+
+  app.use((
+    error: unknown,
+    _request: express.Request,
+    response: express.Response,
+    next: express.NextFunction,
+  ) => {
+    if (response.headersSent) {
+      next(error);
+      return;
+    }
+    // Do not return raw SQL, Clerk or driver errors to callers.
+    response.status(500).json({ error: "internal_server_error" });
+  });
+
+  return app;
+}
