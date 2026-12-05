@@ -78,7 +78,11 @@ INDEXES: dict[str, list[IndexModel]] = {
         IndexModel([("id", ASCENDING)], name="id", unique=True),
         IndexModel([("doctor_id", ASCENDING), ("weekday", ASCENDING)], name="doctor_weekday", unique=True),
     ],
-    "notifications": [\n        IndexModel([("id", ASCENDING)], name="id", unique=True),\n        IndexModel([("user_id", ASCENDING), ("read_at", ASCENDING), ("created_at", DESCENDING)], name="user_unread_created"),\n    ],\n    "audit_logs": [IndexModel([("entity", ASCENDING), ("entity_id", ASCENDING), ("created_at", DESCENDING)], name="entity_audit")],
+    "notifications": [
+        IndexModel([("id", ASCENDING)], name="id", unique=True),
+        IndexModel([("user_id", ASCENDING), ("read_at", ASCENDING), ("created_at", DESCENDING)], name="user_unread_created"),
+    ],
+    "audit_logs": [IndexModel([("entity", ASCENDING), ("entity_id", ASCENDING), ("created_at", DESCENDING)], name="entity_audit")],
 }
 
 
