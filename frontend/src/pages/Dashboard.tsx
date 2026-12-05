@@ -23,6 +23,11 @@ const EVENT_META: Record<EventType, { icon: LucideIcon; cls: string }> = {
   ai_summary: { icon: Sparkles, cls: "bg-[#DCFCE7] text-[#14532D]" },
   ai_extract: { icon: ScanText, cls: "bg-[#DCFCE7] text-[#14532D]" },
   appointment: { icon: CalendarDays, cls: "bg-[#F1F5F9] text-[#475569]" },
+  prescription: { icon: FileText, cls: "bg-[#EDE9FE] text-[#5B21B6]" },
+  lab_order: { icon: ScanText, cls: "bg-[#E0F2FE] text-[#075985]" },
+  admission: { icon: HeartPulse, cls: "bg-[#DCFCE7] text-[#14532D]" },
+  discharge: { icon: ArrowRightLeft, cls: "bg-[#DCFCE7] text-[#14532D]" },
+  billing: { icon: FileText, cls: "bg-[#FEF3C7] text-[#78350F]" },
 };
 
 export default function Dashboard() {
