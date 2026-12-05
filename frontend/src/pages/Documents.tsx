@@ -51,7 +51,7 @@ export default function Documents() {
                 </p>
               </div>
               <Badge variant="outline">{CATEGORY_LABEL[file.category] ?? file.category}</Badge>
-              <Button size="xs" variant="outline" asChild={false} onClick={() => window.open(`/api/files/${file.id}/download`, "_blank", "noopener,noreferrer")}>Download</Button>
+              <Button size="xs" variant="outline" onClick={() => { window.open(`/api/files/${file.id}/download`, "_blank", "noopener,noreferrer"); }}>Download</Button>
               <Button size="xs" variant="ghost" disabled={remove.isPending} onClick={() => {
                 if (window.confirm("Remove this document from the active patient registry?")) remove.mutate(file.id);
               }}>Delete</Button>
