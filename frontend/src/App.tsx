@@ -8,6 +8,7 @@ import Appointments from "@/pages/Appointments";
 import Documents from "@/pages/Documents";
 import Staff from "@/pages/Staff";
 import ClinicalOperations from "@/pages/ClinicalOperations";
+import HospitalResources from "@/pages/HospitalResources";
 
 export default function App() {
   return (
@@ -21,6 +22,7 @@ export default function App() {
         <Route path="appointments" element={<Appointments />} />
         <Route path="documents" element={<Documents />} />
         <Route path="clinical" element={<ClinicalOperations />} />
+        <Route path="resources" element={<HospitalResources />} />
         <Route path="users" element={<Staff />} />
         <Route path="*" element={<Navigate to="/" replace />} />
       </Route>
