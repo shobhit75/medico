@@ -6,7 +6,7 @@ from fastapi import APIRouter, Depends, HTTPException
 from pymongo import ReturnDocument
 from pymongo.errors import DuplicateKeyError
 
-from lib.auth import current_member
+from lib.auth import current_member, ensure_patient_access
 from lib.db import db
 from models.clinical import (
     Admission, AdmissionCreate, Invoice, InvoiceCreate, LabOrder, LabOrderCreate,
@@ -21,7 +21,7 @@ PRESCRIBE = {"admin", "doctor"}
 BILLING = {"admin", "front_desk"}
 
 
-async def _patient(patient_id: str) -> dict:
+async def _patient(patient_id: str, member: dict | None = None) -> dict:
     patient = await db.patients.find_one({"id": patient_id})
     if patient is None:
         raise HTTPException(status_code=404, detail="Patient not found")
@@ -55,14 +55,14 @@ async def _event(patient: dict, member: dict, type_: str, content: str, meta: di
 async def list_prescriptions(patient_id: str | None = None, member: dict = Depends(current_member)):
     _require(member, CLINICAL)
     query = {"patient_id": patient_id} if patient_id else {}
-    docs = await db.prescriptions.find(query).sort("created_at", -1).to_list(500)
+    if member["role"] == "doctor":\n        assigned = await db.patients.distinct("id", {"assigned_doctor_id": member["user_id"]})\n        query["patient_id"] = {"$in": assigned}\n    docs = await db.prescriptions.find(query).sort("created_at", -1).to_list(500)
     return [Prescription(**doc) for doc in docs]
 
 
 @router.post("/prescriptions", response_model=Prescription, status_code=201)
 async def create_prescription(body: PrescriptionCreate, member: dict = Depends(current_member)):
     _require(member, PRESCRIBE)
-    patient = await _patient(body.patient_id)
+    patient = await _patient(body.patient_id, member)
     if patient.get("status") == "discharged":
         raise HTTPException(status_code=409, detail="Cannot prescribe for a discharged patient")
     record = Prescription(
@@ -87,7 +87,7 @@ async def discontinue_prescription(prescription_id: str, member: dict = Depends(
     )
     if doc is None:
         raise HTTPException(status_code=404, detail="Issued prescription not found")
-    patient = await _patient(doc["patient_id"])
+    patient = await _patient(doc["patient_id"], member)
     await _event(patient, member, "prescription", "Prescription discontinued", {"prescription_id": prescription_id})
     await _audit(member, "discontinue", "prescription", prescription_id)
     return Prescription(**doc)
@@ -101,7 +101,7 @@ async def list_lab_orders(patient_id: str | None = None, status: str | None = No
         query["patient_id"] = patient_id
     if status in {"ordered", "collected", "processing", "completed", "cancelled"}:
         query["status"] = status
-    docs = await db.lab_orders.find(query).sort("created_at", -1).to_list(500)
+    if member["role"] == "doctor":\n        assigned = await db.patients.distinct("id", {"assigned_doctor_id": member["user_id"]})\n        query["patient_id"] = {"$in": assigned}\n    docs = await db.lab_orders.find(query).sort("created_at", -1).to_list(500)
     return [LabOrder(**doc) for doc in docs]
 
 
@@ -161,7 +161,7 @@ async def update_lab_order(order_id: str, body: LabOrderUpdate, member: dict = D
 async def list_admissions(status: str | None = "admitted", member: dict = Depends(current_member)):
     _require(member, CLINICAL)
     query = {"status": status} if status in {"admitted", "discharged"} else {}
-    docs = await db.admissions.find(query).sort("admitted_at", -1).to_list(500)
+    if member["role"] == "doctor":\n        assigned = await db.patients.distinct("id", {"assigned_doctor_id": member["user_id"]})\n        query["patient_id"] = {"$in": assigned}\n    docs = await db.admissions.find(query).sort("admitted_at", -1).to_list(500)
     return [Admission(**doc) for doc in docs]
 
 
