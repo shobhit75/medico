@@ -27,7 +27,7 @@ CONSENT_SCOPES = {"treatment", "records", "interoperability", "analytics", "noti
 
 REQUIRED_COLUMNS = {
     "app_users": {"id", "external_subject", "display_name", "email", "active"},
-    "patient_account_links": {"id", "patient_id", "user_id", "linked_by", "linked_at", "revoked_at"},
+    "patient_account_links": {"id", "patient_id", "user_id", "role_code", "linked_by", "linked_at", "revoked_at"},
     "patients": {"id", "mrn", "full_name", "date_of_birth", "sex", "phone", "email", "address", "blood_group", "allergies", "chronic_conditions", "primary_diagnosis", "urgent", "assigned_clinician", "assigned_clinician_name", "created_by", "created_by_name"},
     "appointments": {"id", "patient_id", "clinician_id", "starts_at", "ends_at", "status", "reason", "created_by_name"},
     "encounters": {"id", "patient_id", "appointment_id", "clinician_id", "started_at", "ended_at", "clinical_summary"},
