@@ -21,7 +21,7 @@ def test_migrations_install_constraints_and_triggers():
             ).fetchall()
         }
         assert "appointments_no_overlapping_active_periods" in constraints
-        required_tables = {"doctor_availability", "patient_events", "user_notifications", "departments", "wards", "beds", "encounters", "patient_account_links", "lab_observations"}
+        required_tables = {"doctor_availability", "patient_events", "user_notifications", "departments", "wards", "beds", "encounters", "patient_account_links", "lab_observations", "payments"}
         present_tables = {
             row[0] for row in conn.execute(
                 "SELECT table_name FROM information_schema.tables WHERE table_schema='public'"
@@ -35,7 +35,7 @@ def test_migrations_install_constraints_and_triggers():
             ).fetchall()
         }
         assert triggers == {"appointments_validate_transition", "appointments_record_status_history"}
-        assert conn.execute("SELECT count(*) FROM schema_migrations").fetchone()[0] >= 14
+        assert conn.execute("SELECT count(*) FROM schema_migrations").fetchone()[0] >= 15
 
 
 def test_postgres_rejects_overlapping_slots_and_invalid_transitions():
@@ -466,4 +466,47 @@ def test_lab_orders_accept_staff_authors_and_observations_record_the_observer():
                 conn.execute("DELETE FROM patients WHERE id=%s", (patient_id,))
                 conn.execute("DELETE FROM user_roles WHERE user_id=%s", (staff_id,))
                 conn.execute("DELETE FROM app_users WHERE id=%s", (staff_id,))
+
+
+def test_payment_idempotency_key_is_unique():
+    user_id, patient_id, invoice_a, invoice_b = (
+        uuid.uuid4(), uuid.uuid4(), uuid.uuid4(), uuid.uuid4()
+    )
+    key = uuid.uuid4()
+    mrn = f"TEST-{uuid.uuid4().hex[:12]}"
+
+    with psycopg.connect(DATABASE_URL, autocommit=True) as conn:
+        try:
+            with conn.transaction():
+                conn.execute(
+                    "INSERT INTO app_users(id,external_subject,display_name,email) VALUES(%s,%s,%s,%s)",
+                    (user_id, f"payment-ci-{user_id}", "CI Billing User", "billing-ci@example.invalid"),
+                )
+                conn.execute(
+                    "INSERT INTO patients(id,mrn,full_name,date_of_birth,sex,created_by) VALUES(%s,%s,%s,%s,%s,%s)",
+                    (patient_id, mrn, "CI Synthetic Billing Patient", "1990-01-01", "unknown", user_id),
+                )
+                conn.execute(
+                    "INSERT INTO invoices(id,patient_id,currency,total_minor,status,created_by) "
+                    "VALUES(%s,%s,'INR',10000,'issued',%s),(%s,%s,'INR',10000,'issued',%s)",
+                    (invoice_a, patient_id, user_id, invoice_b, patient_id, user_id),
+                )
+                conn.execute(
+                    "INSERT INTO payments(invoice_id,amount_minor,method,idempotency_key,received_by) "
+                    "VALUES(%s,1000,'cash',%s,%s)",
+                    (invoice_a, key, user_id),
+                )
+                with pytest.raises(UniqueViolation):
+                    with conn.transaction():
+                        conn.execute(
+                            "INSERT INTO payments(invoice_id,amount_minor,method,idempotency_key,received_by) "
+                            "VALUES(%s,1000,'cash',%s,%s)",
+                            (invoice_b, key, user_id),
+                        )
+        finally:
+            with conn.transaction():
+                conn.execute("DELETE FROM payments WHERE invoice_id IN (%s,%s)", (invoice_a, invoice_b))
+                conn.execute("DELETE FROM invoices WHERE id IN (%s,%s)", (invoice_a, invoice_b))
+                conn.execute("DELETE FROM patients WHERE id=%s", (patient_id,))
+                conn.execute("DELETE FROM app_users WHERE id=%s", (user_id,))
 
