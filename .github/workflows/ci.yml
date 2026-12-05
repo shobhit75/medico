@@ -25,7 +25,9 @@ jobs:
       - run: python -m pip install --upgrade pip
       - run: pip install -r requirements.txt
       - run: python -m compileall -q .
-      - run: python -c "import server; schema=server.app.openapi(); required={'/healthz','/api/notifications','/api/reports/summary','/api/audit-logs','/api/prescriptions','/api/lab-orders','/api/admissions','/api/invoices','/api/departments','/api/wards','/api/beds','/api/doctor-availability'}; missing=required-set(schema.get('paths',{})); assert not missing, 'Missing API routes: {}'.format(sorted(missing)); print('API route smoke test passed: {} paths registered'.format(len(schema.get('paths',{}))))"
+      - name: Verify application imports and required API routes
+        run: |
+          python -c 'import server; schema=server.app.openapi(); required={"/healthz","/api/notifications","/api/reports/summary","/api/audit-logs","/api/prescriptions","/api/lab-orders","/api/admissions","/api/invoices","/api/departments","/api/wards","/api/beds","/api/doctor-availability"}; missing=required-set(schema.get("paths",{})); assert not missing, f"Missing API routes: {sorted(missing)}"; print(f"API route smoke test passed: {len(schema.get("paths",{}))} paths registered")'
       - run: pytest -n 0
 
   frontend:
