@@ -103,7 +103,7 @@ jobs:
           docker compose exec -T postgres pg_dump -U medicore -d medicore_relational --format=custom > /tmp/medicore-assessment.dump
           docker compose exec -T postgres createdb -U medicore medicore_restore_check
           docker compose exec -T postgres pg_restore -U medicore -d medicore_restore_check --no-owner --no-acl < /tmp/medicore-assessment.dump
-          docker compose exec -T postgres psql -U medicore -d medicore_restore_check -Atc "SELECT count(*) FROM schema_migrations" | grep -qx "2"
+          docker compose exec -T postgres psql -U medicore -d medicore_restore_check -Atc "SELECT count(*) FROM schema_migrations" | grep -qx "3"
           docker compose exec -T postgres dropdb -U medicore medicore_restore_check
       - name: Stop Compose stack
         if: always()

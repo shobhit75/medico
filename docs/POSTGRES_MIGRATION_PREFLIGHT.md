@@ -14,7 +14,8 @@ MONGO_URL="$MONGO_URL" DB_NAME="medicore" DATABASE_URL="$DATABASE_URL" python -m
 The command checks connectivity, the PostgreSQL target table/migration inventory, and projected MongoDB records for:
 - missing/duplicate patient identifiers and invalid demographics/statuses
 - assigned clinician and appointment references
-- lab, prescription, admission, wait-list, file, consent, timeline-event, schedule, notification and audit-actor references
+- lab, prescription, admission, wait-list, file and consent references
+- timeline-event authors, clinician schedules, user notifications and audit actors
 - invoice currency, status and integer-minor-unit balance consistency
 
 The JSON report contains collection counts and aggregate issue codes only. It never emits patient names, MRNs, emails, record IDs or clinical content. Exit code 0 means the data appears ready for a human migration review; exit code 2 means review blockers were detected.
