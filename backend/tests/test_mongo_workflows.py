@@ -421,7 +421,10 @@ async def test_reschedule_moves_reservation_and_releases_original_slot(api):
         if item["appointment_id"] == appointment_id
     ]
     assert len(reservations) == 1
-    assert reservations[0]["start_at"] == new_slot
+    stored_start = reservations[0]["start_at"]
+    if stored_start.tzinfo is None:
+        stored_start = stored_start.replace(tzinfo=timezone.utc)
+    assert stored_start == new_slot
 
     old_slot_booking = await http.post("/api/appointments", json={
         "patient_id": old_slot_patient["id"],
