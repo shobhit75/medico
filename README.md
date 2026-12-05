@@ -261,3 +261,6 @@ Backend CI starts an isolated MongoDB 7 service and uses the dedicated `medicore
 API contract artifacts are generated from the running FastAPI OpenAPI schema. See [docs/API_EXAMPLES.md](docs/API_EXAMPLES.md), [docs/MONGODB_TO_POSTGRES_FIELD_MAP.md](docs/MONGODB_TO_POSTGRES_FIELD_MAP.md), and the CI-generated versioned Postman collection artifact for the current API surface.
 
 A synthetic-only security incident tabletop pack is available in [docs/INCIDENT_EXERCISE.md](docs/INCIDENT_EXERCISE.md), [docs/INCIDENT_EXERCISE_RUN_SHEET.md](docs/INCIDENT_EXERCISE_RUN_SHEET.md), and [docs/INCIDENT_RCA_TEMPLATE.md](docs/INCIDENT_RCA_TEMPLATE.md). These are exercise templates; no exercise is claimed as completed.
+
+
+A synthetic-only security incident tabletop pack is available in [docs/INCIDENT_EXERCISE.md](docs/INCIDENT_EXERCISE.md), [docs/INCIDENT_EXERCISE_RUN_SHEET.md](docs/INCIDENT_EXERCISE_RUN_SHEET.md), and [docs/INCIDENT_RCA_TEMPLATE.md](docs/INCIDENT_RCA_TEMPLATE.md). These are exercise templates; no exercise is claimed as completed.
