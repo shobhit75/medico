@@ -115,6 +115,8 @@ async def list_appointments(
     date: str | None = None,
     member: dict = Depends(current_member),
 ):
+    if member.get("role") not in {"admin", "doctor", "nurse", "front_desk"}:
+        raise HTTPException(status_code=403, detail="Your role cannot access appointments")
     query: dict = {}
     if date:
         try:

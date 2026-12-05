@@ -21,7 +21,9 @@ async def me(member: dict = Depends(current_member)):
 
 @router.get("/staff")
 async def list_staff(member: dict = Depends(current_member)):
-    """Minimal directory any signed-in staff can read: doctor assignment dropdowns."""
+    """Minimal directory for patient-facing staff: doctor assignment dropdowns."""
+    if member.get("role") not in {"admin", "doctor", "nurse", "front_desk"}:
+        raise HTTPException(status_code=403, detail="Your role cannot access the staff directory")
     people = await db.users.find(IN_ENV, {"_id": 0, "user_id": 1, "name": 1, "email": 1, "role": 1}).to_list(1000)
     return {"staff": people}
 

@@ -10,7 +10,7 @@ Reference: the assessment outline supplied on 5 December 2026. Status is based o
 | 04 | Least privilege, consent, record-level authorization and IDOR | Clerk-verified sessions, doctor-assigned-patient scope and 404 masking | Partial: append-only consent grants/withdrawals and consent-gated FHIR export now exist; broader IDOR/privacy integration tests remain. |
 | 05 | Python cleaning, units, missing values and benchmarks | backend/clinical_data/cleaning.py and deterministic tests | Partial: explicit conversions and deterministic quality metrics exist; real source data and assessor benchmark fixture remain. |
 | 06 | FastAPI utilization, waiting-time and lab-turnaround analytics | GET /api/analytics/operations; appointment transition timestamps; lab completed_at | Partial: aggregate metrics exist; authenticated API and historical-data acceptance tests remain. |
-| 07 | Scheduling, time zones, waiting lists and transitions | timezone-aware input, clinician schedules and slot checks | Partial: wait-list queue and end-to-end transition tests remain. |
+| 07 | Scheduling, time zones, waiting lists and transitions | timezone-aware input, clinician schedules, slot checks, MongoDB wait-list API with compare-and-set transitions and React queue UI | Partial: add end-to-end transition and booking-race tests. |
 | 08 | FHIR and email/SMS sandbox integrations | server-side email templates | Partial: a FHIR R4-style Patient $everything bundle is consent-gated, and email/SMS simulation endpoints exist. Full FHIR conformance, real provider sandbox credentials and integration acceptance tests remain. |
 | 09 | Docker isolation, persistence and health checks | backend/frontend Dockerfiles, Compose services, named Mongo/Postgres volumes and health probes | Development topology present; host-level isolation and runtime verification remain. |
 | 10 | Protected branches and reviewed schema changes | CODEOWNERS and PR template for clinical/schema changes | Partial: owner must enable and verify branch-protection/ruleset settings in GitHub. |
@@ -30,4 +30,4 @@ Reference: the assessment outline supplied on 5 December 2026. Status is based o
 7. Phase 7 — 12 → 13
 8. Phase 8 — 14 → 15
 
-The current runtime still has four staff roles; lab-technician and billing-officer experiences are not yet active. Do not describe the PostgreSQL reference schema as a runtime database migration. Do not describe the browser setup-state smoke as authenticated workflow coverage. Local scaffolding does not establish legal compliance, EHR certification or clinical safety.
+The runtime now has six staff roles; lab-technician and billing-officer workflows are restricted to diagnostics and billing, respectively. Do not describe the PostgreSQL reference schema as a runtime database migration. Do not describe the browser setup-state smoke as authenticated workflow coverage. Local scaffolding does not establish legal compliance, EHR certification or clinical safety.

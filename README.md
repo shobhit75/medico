@@ -215,3 +215,8 @@ Compose is for local development only. Do not expose it directly to the public i
 Patient consent is recorded as append-only scope-specific events through POST/GET /api/patients/{patient_id}/consents. A withdrawal appends a new event. FHIR export at GET /fhir/R4/Patient/{patient_id}/$everything is restricted to administrators and treating doctors and requires a current, unexpired interoperability grant. The exporter produces a deliberately limited FHIR R4-style Bundle with Patient, Appointment, ServiceRequest and text Observation resources; this is not a claim of full FHIR conformance or certification.
 
 The email/SMS sandbox endpoint POST /api/integrations/sandbox/messages is enabled only with INTEGRATION_MODE=sandbox and an administrator session. It accepts synthetic TEST-* recipient references and template IDs only, stores an idempotent simulation record, and performs no network delivery. It must not be used to dispatch real patient notifications.
+
+
+## Waiting-list workflow
+
+Authorized patient-facing staff can manage the queue under Clinical operations → Waiting list. The requested window is captured in the operator's local time and submitted as an offset-aware UTC timestamp. Entries use waiting → contacted → booked/cancelled transitions; booking requires selecting an appointment belonging to the same patient. State changes use compare-and-set updates to prevent stale concurrent transitions.

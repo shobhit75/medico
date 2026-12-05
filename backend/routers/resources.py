@@ -14,6 +14,12 @@ from models.resources import (
 )
 
 router = APIRouter(prefix="/api")
+RESOURCE_READ_ROLES = {"admin", "doctor", "nurse", "front_desk"}
+
+
+def _read_access(member: dict) -> None:
+    if member.get("role") not in RESOURCE_READ_ROLES:
+        raise HTTPException(status_code=403, detail="Your role cannot access hospital resource directories")
 
 
 def _admin(member: dict) -> None:
@@ -23,6 +29,7 @@ def _admin(member: dict) -> None:
 
 @router.get("/departments", response_model=list[Department])
 async def list_departments(include_inactive: bool = False, member: dict = Depends(current_member)):
+    _read_access(member)
     query = {} if include_inactive and member["role"] == "admin" else {"active": True}
     docs = await db.departments.find(query).sort("name", 1).to_list(500)
     return [Department(**doc) for doc in docs]
@@ -58,6 +65,7 @@ async def update_department(department_id: str, body: DepartmentUpdate, member: 
 
 @router.get("/wards", response_model=list[Ward])
 async def list_wards(member: dict = Depends(current_member)):
+    _read_access(member)
     docs = await db.wards.find({"active": True}).sort("name", 1).to_list(500)
     return [Ward(**doc) for doc in docs]
 
@@ -84,6 +92,7 @@ async def create_ward(body: WardCreate, member: dict = Depends(current_member)):
 
 @router.get("/beds", response_model=list[Bed])
 async def list_beds(ward_id: str | None = None, member: dict = Depends(current_member)):
+    _read_access(member)
     query = {"active": True}
     if ward_id:
         query["ward_id"] = ward_id
@@ -119,6 +128,7 @@ async def create_bed(ward_id: str, body: BedCreate, member: dict = Depends(curre
 
 @router.get("/doctor-availability", response_model=list[DoctorAvailability])
 async def list_doctor_availability(doctor_id: str | None = None, member: dict = Depends(current_member)):
+    _read_access(member)
     if member["role"] == "doctor":
         if doctor_id and doctor_id != member["user_id"]:
             raise HTTPException(status_code=403, detail="Doctors can only view their own schedule")

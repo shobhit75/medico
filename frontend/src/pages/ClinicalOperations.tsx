@@ -22,6 +22,13 @@ type LabOrder = {
   status: "ordered" | "collected" | "processing" | "completed" | "cancelled";
   result_summary: string; ordered_by_name: string; created_at: string;
 };
+type WaitlistEntry = {
+  id: string; patient_id: string; patient_name: string; doctor_id: string; doctor_name: string;
+  requested_from: string; requested_until: string; priority: "routine" | "urgent";
+  status: "waiting" | "contacted" | "booked" | "cancelled"; appointment_id?: string | null;
+  notes: string; created_at: string;
+};
+
 type Admission = {
   id: string; patient_id: string; patient_name: string; ward: string; bed: string; diagnosis: string;
   status: "admitted" | "discharged"; admitted_by_name: string; admitted_at: string; discharged_at?: string | null;
@@ -34,11 +41,12 @@ type Invoice = {
   status: "draft" | "issued" | "part_paid" | "paid" | "void"; due_date?: string | null; created_at: string;
 };
 
-type Tab = "prescriptions" | "diagnostics" | "admissions" | "billing";
+type Tab = "prescriptions" | "diagnostics" | "admissions" | "waitlist" | "billing";
 const ROLE_TABS: Record<Tab, string[]> = {
   prescriptions: ["admin", "doctor", "nurse"],
   diagnostics: ["admin", "doctor", "nurse", "lab_technician"],
   admissions: ["admin", "doctor", "nurse"],
+  waitlist: ["admin", "doctor", "nurse", "front_desk"],
   billing: ["admin", "front_desk", "billing_officer"],
 };
 const TAB_LABEL: Record<Tab, string> = {
@@ -75,6 +83,7 @@ export default function ClinicalOperations() {
       {activeTab === "prescriptions" && <PrescriptionsPanel patients={patients ?? []} role={member.role} />}
       {activeTab === "diagnostics" && <DiagnosticsPanel patients={patients ?? []} canOrder={member.role !== "lab_technician"} />}
       {activeTab === "admissions" && <AdmissionsPanel patients={patients ?? []} role={member.role} />}
+      {activeTab === "waitlist" && <WaitlistPanel patients={patients ?? []} canCreate={["admin", "doctor", "front_desk"].includes(member.role)} />}
       {activeTab === "billing" && <BillingPanel />}
       <p className="text-xs text-muted-foreground">Clinical records are for authorized staff. Verify medication orders and diagnostic results before acting. Invoice payments are ledger entries only; this application does not process card or UPI transactions.</p>
     </div>
@@ -258,6 +267,82 @@ function AdmissionsPanel({ patients, role }: { patients: Patient[]; role: string
           {(role === "admin" || role === "doctor") && admission.status === "admitted" && <Button size="xs" variant="outline" disabled={discharge.isPending} onClick={() => { if (window.confirm(`Discharge ${admission.patient_name}?`)) discharge.mutate(admission.id); }}>Discharge</Button>}
         </div>)}
         {!isLoading && !isError && !data?.length && <p className="py-6 text-center text-sm text-muted-foreground">No active admissions.</p>}
+        </CardContent></Card>
+    </div>
+  );
+}
+
+function WaitlistPanel({ patients, canCreate }: { patients: Patient[]; canCreate: boolean }) {
+  const qc = useQueryClient();
+  const [patientId, setPatientId] = useState("");
+  const [requestedFrom, setRequestedFrom] = useState("");
+  const [requestedUntil, setRequestedUntil] = useState("");
+  const [priority, setPriority] = useState<"routine" | "urgent">("routine");
+  const [notes, setNotes] = useState("");
+  const [selectedAppointments, setSelectedAppointments] = useState<Record<string, string>>({});
+  const { data: entries, isLoading, isError } = useQuery({
+    queryKey: ["waitlist"],
+    queryFn: () => apiGet<WaitlistEntry[]>("/waitlist"),
+    retry: false,
+  });
+  const { data: appointments = [] } = useQuery({
+    queryKey: ["appointments", "waitlist"],
+    queryFn: () => apiGet<import("@/lib/types").Appointment[]>("/appointments"),
+    enabled: !!entries?.some((entry) => entry.status === "contacted"),
+    retry: false,
+  });
+  const create = useMutation({
+    mutationFn: () => apiPost<WaitlistEntry>("/waitlist", {
+      patient_id: patientId,
+      requested_from: new Date(requestedFrom).toISOString(),
+      requested_until: new Date(requestedUntil).toISOString(),
+      priority,
+      notes,
+    }),
+    onSuccess: () => {
+      toast.success("Patient added to the waiting list");
+      setPatientId(""); setRequestedFrom(""); setRequestedUntil(""); setNotes(""); setPriority("routine");
+      qc.invalidateQueries({ queryKey: ["waitlist"] });
+    },
+    onError: (err) => toast.error(err instanceof Error ? err.message : "Could not add patient to waiting list"),
+  });
+  const transition = useMutation({
+    mutationFn: ({ id, to_status, appointment_id }: { id: string; to_status: WaitlistEntry["status"]; appointment_id?: string }) =>
+      apiPost<WaitlistEntry>(`/waitlist/${id}/status`, { to_status, appointment_id }),
+    onSuccess: () => { toast.success("Waiting-list status updated"); qc.invalidateQueries({ queryKey: ["waitlist"] }); qc.invalidateQueries({ queryKey: ["appointments"] }); },
+    onError: (err) => toast.error(err instanceof Error ? err.message : "Could not update waiting-list status"),
+  });
+  const candidates = (patient: string) => appointments.filter((a) => a.patient_id === patient && !["cancelled", "no_show"].includes(a.status));
+  return (
+    <div className="space-y-4">
+      {canCreate && <Card><CardHeader><CardTitle>Add to waiting list</CardTitle><CardDescription>Use the browser's local time; the API stores the request window as UTC timestamps.</CardDescription></CardHeader>
+        <CardContent><form className="grid gap-3 md:grid-cols-2" onSubmit={(e) => { e.preventDefault(); create.mutate(); }}>
+          <div className="md:col-span-2"><PatientPicker patients={patients} value={patientId} onChange={setPatientId} /></div>
+          <label className={fieldLabel}>Requested from *<input required type="datetime-local" className={field} value={requestedFrom} onChange={(e) => setRequestedFrom(e.target.value)} /></label>
+          <label className={fieldLabel}>Requested until *<input required type="datetime-local" className={field} value={requestedUntil} min={requestedFrom || undefined} onChange={(e) => setRequestedUntil(e.target.value)} /></label>
+          <label className={fieldLabel}>Priority<select className={field} value={priority} onChange={(e) => setPriority(e.target.value as "routine" | "urgent")}><option value="routine">Routine</option><option value="urgent">Urgent</option></select></label>
+          <label className={fieldLabel}>Notes<input className={field} maxLength={1000} value={notes} onChange={(e) => setNotes(e.target.value)} /></label>
+          <div className="md:col-span-2"><Button type="submit" disabled={!patientId || !requestedFrom || !requestedUntil || new Date(requestedUntil) < new Date(requestedFrom) || create.isPending}>Add to waiting list</Button></div>
+        </form></CardContent></Card>}
+      <Card><CardHeader><CardTitle>Waiting-list queue</CardTitle><CardDescription>{isError ? "Could not load the queue." : isLoading ? "Loading…" : `${entries?.length ?? 0} entry/entries`}</CardDescription></CardHeader>
+        <CardContent className="space-y-3">
+          {entries?.map((entry) => <div key={entry.id} className="rounded-lg border p-3">
+            <div className="flex flex-wrap items-start justify-between gap-2">
+              <div><p className="font-medium">{entry.patient_name}</p><p className="text-xs text-muted-foreground">{new Date(entry.requested_from).toLocaleString()} – {new Date(entry.requested_until).toLocaleString()}</p><p className="text-xs text-muted-foreground">{entry.doctor_name ? `Clinician: ${entry.doctor_name} · ` : ""}{entry.notes || "No additional notes"}</p></div>
+              <div className="flex gap-2"><Badge variant={entry.priority === "urgent" ? "destructive" : "outline"}>{entry.priority}</Badge><Badge variant="outline">{entry.status}</Badge></div>
+            </div>
+            {entry.status === "waiting" && <div className="mt-3 flex flex-wrap gap-2"><Button size="xs" onClick={() => transition.mutate({ id: entry.id, to_status: "contacted" })} disabled={transition.isPending}>Mark contacted</Button><Button size="xs" variant="outline" onClick={() => transition.mutate({ id: entry.id, to_status: "cancelled" })} disabled={transition.isPending}>Cancel</Button></div>}
+            {entry.status === "contacted" && <div className="mt-3 flex flex-wrap items-end gap-2">
+              <label className={fieldLabel}>Matching appointment<select className={field} value={selectedAppointments[entry.id] ?? ""} onChange={(e) => setSelectedAppointments((old) => ({ ...old, [entry.id]: e.target.value }))}>
+                <option value="">Select an appointment</option>
+                {candidates(entry.patient_id).map((appointment) => <option key={appointment.id} value={appointment.id}>{new Date(appointment.scheduled_at).toLocaleString()} · {appointment.doctor_name || "Unassigned clinician"} · {appointment.status}</option>)}
+              </select></label>
+              <Button size="xs" disabled={!selectedAppointments[entry.id] || transition.isPending} onClick={() => transition.mutate({ id: entry.id, to_status: "booked", appointment_id: selectedAppointments[entry.id] })}>Mark booked</Button>
+              <Button size="xs" variant="outline" onClick={() => transition.mutate({ id: entry.id, to_status: "waiting" })} disabled={transition.isPending}>Reopen</Button>
+              <Button size="xs" variant="outline" onClick={() => transition.mutate({ id: entry.id, to_status: "cancelled" })} disabled={transition.isPending}>Cancel</Button>
+            </div>}
+          </div>)}
+          {!isLoading && !isError && !entries?.length && <p className="py-6 text-center text-sm text-muted-foreground">No patients are currently waiting.</p>}
         </CardContent></Card>
     </div>
   );
