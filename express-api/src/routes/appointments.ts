@@ -268,6 +268,7 @@ async function selectAppointment(
   appointmentId: string,
   member: AuthenticatedMember,
   lock = false,
+  attemptedAction = "read",
 ): Promise<AppointmentRow | null> {
   const doctorScope = doctorScoped(member)
     ? "AND a.clinician_id = $2::uuid AND p.assigned_clinician = $2::uuid"
@@ -280,7 +281,35 @@ async function selectAppointment(
      ${lock ? "FOR UPDATE OF a, p" : ""}`,
     values,
   );
-  return result.rows[0] ?? null;
+  const appointment = result.rows[0] ?? null;
+
+  if (!appointment && doctorScoped(member)) {
+    const exists = await client.query<{ id: string } & QueryResultRow>(
+      "SELECT id::text AS id FROM appointments WHERE id = $1::uuid",
+      [appointmentId],
+    );
+    if (exists.rows[0]) {
+      await client.query(
+        `
+          INSERT INTO audit_events
+            (actor_id, action, entity_type, entity_id, details, actor_name, actor_role)
+          VALUES
+            ($1::uuid, 'access_denied', 'appointment', $2, $3::jsonb, $4, 'doctor')
+        `,
+        [
+          member.id,
+          appointmentId,
+          JSON.stringify({
+            reason: "appointment_not_assigned_to_authenticated_clinician",
+            attempted_action: attemptedAction,
+          }),
+          member.displayName,
+        ],
+      );
+    }
+  }
+
+  return appointment;
 }
 
 async function insertAudit(
@@ -612,7 +641,7 @@ export function createAppointmentsRouter(database: Pool): Router {
     }
 
     const result = await inTransaction(database, async (client) => {
-      const existing = await selectAppointment(client, idCheck.data, member, true);
+      const existing = await selectAppointment(client, idCheck.data, member, true, "status_change");
       if (!existing) return null;
       if (!TRANSITIONS[existing.status].includes(target)) {
         return { conflict: true as const, appointment: null };
@@ -694,7 +723,7 @@ export function createAppointmentsRouter(database: Pool): Router {
     const startsAt = new Date(parsed.data.scheduled_at);
     try {
       const result = await inTransaction(database, async (client) => {
-        const existing = await selectAppointment(client, idCheck.data, member, true);
+        const existing = await selectAppointment(client, idCheck.data, member, true, "reschedule");
         if (!existing) return null;
         if (["completed", "cancelled", "no_show"].includes(existing.status)) {
           return { conflict: true as const, appointment: null };
