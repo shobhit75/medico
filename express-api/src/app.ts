@@ -16,6 +16,8 @@ import { createClinicalRouter } from "./routes/clinical.js";
 import { createEncountersRouter } from "./routes/encounters.js";
 import { createAdmissionsRouter } from "./routes/admissions.js";
 import { createBillingRouter } from "./routes/billing.js";
+import { createConsentsRouter } from "./routes/consents.js";
+import { createFhirRouter } from "./routes/fhir.js";
 
 const openApiDocument = JSON.parse(
   readFileSync(new URL("../openapi.json", import.meta.url), "utf8"),
@@ -73,7 +75,9 @@ export function createApp(options: AppOptions = {}) {
     }
   });
 
-  app.use("/api", options.memberMiddleware ?? requireMember(database));
+  const authenticateMember = options.memberMiddleware ?? requireMember(database);
+  app.use("/api", authenticateMember);
+  app.use("/fhir", authenticateMember, createFhirRouter(database));
   app.use("/api/patients", createPatientsRouter(database));
   app.use("/api/appointments", createAppointmentsRouter(database));
   app.use("/api/waitlist", createWaitlistRouter(database));
@@ -81,6 +85,7 @@ export function createApp(options: AppOptions = {}) {
   app.use("/api/encounters", createEncountersRouter(database));
   app.use("/api", createAdmissionsRouter(database));
   app.use("/api", createBillingRouter(database));
+  app.use("/api", createConsentsRouter(database));
 
   app.use((_request, response) => {
     response.status(404).json({ error: "not_found" });
