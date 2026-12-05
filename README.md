@@ -263,4 +263,11 @@ API contract artifacts are generated from the running FastAPI OpenAPI schema. Se
 A synthetic-only security incident tabletop pack is available in [docs/INCIDENT_EXERCISE.md](docs/INCIDENT_EXERCISE.md), [docs/INCIDENT_EXERCISE_RUN_SHEET.md](docs/INCIDENT_EXERCISE_RUN_SHEET.md), and [docs/INCIDENT_RCA_TEMPLATE.md](docs/INCIDENT_RCA_TEMPLATE.md). These are exercise templates; no exercise is claimed as completed.
 
 
-A synthetic-only security incident tabletop pack is available in [docs/INCIDENT_EXERCISE.md](docs/INCIDENT_EXERCISE.md), [docs/INCIDENT_EXERCISE_RUN_SHEET.md](docs/INCIDENT_EXERCISE_RUN_SHEET.md), and [docs/INCIDENT_RCA_TEMPLATE.md](docs/INCIDENT_RCA_TEMPLATE.md). These are exercise templates; no exercise is claimed as completed.
+
+
+
+## Latest CI evidence and remaining acceptance boundaries
+
+Backend integration tests now use disposable MongoDB to exercise patient assignment/IDOR, appointment lifecycle, wait-list booking, consent-controlled FHIR export and atomic concurrent payment handling. Appointment booking concurrency tests verify only one simultaneous overlapping booking is accepted and cancellation releases the slot. Cross-patient doctor denials remain a generic 404 and emit an audit event that deliberately excludes the target patient ID, MRN and clinical data.
+
+The PostgreSQL schema is still an assessment target with read-only MongoDB preflight; no operational data ETL or application datastore cut-over has been run. Actual Clerk tenant/browser testing, external messaging/FHIR conformance, production staging/HTTPS/backup controls, owner-enabled GitHub branch protection and a human incident tabletop remain external sign-off gates.
