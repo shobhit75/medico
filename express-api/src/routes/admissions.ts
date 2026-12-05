@@ -87,6 +87,11 @@ const ADMISSION_SELECT = `
   LEFT JOIN app_users AS discharger ON discharger.id = a.discharged_by
 `;
 
+function publicAdmission(admission: AdmissionRow) {
+  const { assigned_clinician: _internalScope, ...record } = admission;
+  return record;
+}
+
 function hasRole(member: AuthenticatedMember, ...roles: string[]): boolean {
   return roles.some((role) => member.roles.includes(role));
 }
@@ -333,7 +338,7 @@ export function createAdmissionsRouter(database: Pool): Router {
       `,
       values,
     );
-    response.json(result.rows);
+    response.json(result.rows.map(publicAdmission));
   });
 
   router.post("/admissions", async (request, response) => {
@@ -432,7 +437,7 @@ export function createAdmissionsRouter(database: Pool): Router {
         response.status(500).json({ error: "admission_creation_failed" });
         return;
       }
-      response.status(201).json(outcome.admission);
+      response.status(201).json(publicAdmission(outcome.admission));
     } catch (error) {
       if (isAdmissionUniquenessViolation(error)) {
         response.status(409).json({ error: "patient_or_bed_already_has_active_admission" });
@@ -520,7 +525,7 @@ export function createAdmissionsRouter(database: Pool): Router {
       response.status(500).json({ error: "admission_discharge_failed" });
       return;
     }
-    response.json(outcome.record);
+    response.json(publicAdmission(outcome.record));
   });
 
   return router;
