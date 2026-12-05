@@ -36,7 +36,7 @@ export interface Appointment {
 }
 export interface NewAppointmentInput { patient_id: string; doctor_id?: string; scheduled_at: string; reason?: string; }
 export interface FileRec {
-  id: string; patient_id: string; patient_name: string; category: DocumentCategory; storage_path: string;
+  id: string; patient_id: string; patient_name: string; category: DocumentCategory;
   original_filename: string; content_type: string; size: number; is_deleted: boolean;
   uploaded_by: string; uploaded_by_name: string; created_at: string;
 }
