@@ -685,10 +685,6 @@ export function createAppointmentsRouter(database: Pool): Router {
           clinician?.id ?? null,
           startsAt,
         );
-        const existingDuration = Math.round(
-          (new Date(existing.scheduled_at).getTime() + 0 -
-            new Date(existing.scheduled_at).getTime()) / 60_000,
-        );
         const durationMs = await client.query<{ duration_minutes: number } & QueryResultRow>(
           `
             SELECT EXTRACT(EPOCH FROM (ends_at - starts_at)) / 60 AS duration_minutes
