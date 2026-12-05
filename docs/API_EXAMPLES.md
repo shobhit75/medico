@@ -81,3 +81,20 @@ Content-Type: application/json
 ```
 
 This endpoint stores a simulation record only; it does not send a real email or SMS.
+
+## Success and error response examples
+
+The generated OpenAPI document is the source of truth for each response model. The examples above use synthetic values only.
+
+| Operation | Successful response | Common errors |
+|---|---:|---|
+| `POST /api/appointments` | `201 Created` with the appointment resource | `403` role or patient-scope denial; `404` missing/out-of-scope patient; `409` slot/clinician conflict or discharged patient; `422` invalid or timezone-naive input |
+| `POST /api/waitlist` | `201 Created` with the wait-list entry | `403` role or patient-scope denial; `404` missing patient; `422` invalid time window |
+| `POST /api/patients/{patient_id}/consents` | `201 Created` with an append-only consent record | `403` role or patient-scope denial; `404` missing patient; `422` invalid source/scope or timezone-naive expiry |
+| `GET /fhir/R4/Patient/{patient_id}/$everything` | `200 OK` with a FHIR Bundle subset | `403` role/patient-scope denial or absent/expired interoperability consent; `404` patient not found |
+
+Protected operations require a valid Clerk session token. Import the Postman collection artifact from the CI run matching the commit SHA; set `baseUrl` and a short-lived `clerkSessionToken`. Never save live credentials in the exported collection.
+
+## Exporting the current API surface
+
+CI generates `MediCore.postman_collection.json` from the registered FastAPI OpenAPI operations and uploads it as a commit-keyed artifact named `medicore-postman-collection-<commit SHA>`. The generated collection is not a substitute for the OpenAPI request/response schemas; it provides an importable endpoint catalogue with method, parameters, operation descriptions and auth configuration.

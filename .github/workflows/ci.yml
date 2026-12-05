@@ -69,9 +69,18 @@ jobs:
       - name: Verify application imports and required API routes
         run: |
           python -c 'import server; schema=server.app.openapi(); required={"/healthz","/api/notifications","/api/waitlist","/api/waitlist/{entry_id}/status","/api/billing/patients","/api/reports/summary","/api/analytics/operations","/api/patients/{patient_id}/consents","/fhir/R4/Patient/{patient_id}/$everything","/api/integrations/sandbox/messages","/api/audit-logs","/api/prescriptions","/api/lab-orders","/api/admissions","/api/invoices","/api/departments","/api/wards","/api/beds","/api/doctor-availability"}; missing=required-set(schema.get("paths",{})); assert not missing, "Missing API routes: {}".format(sorted(missing)); print("API route smoke test passed: {} paths registered".format(len(schema.get("paths",{}))))'
+      - name: Export versioned Postman collection from OpenAPI
+        run: python scripts/export_postman_collection.py --output ../MediCore.postman_collection.json
       - run: pytest -n 0
         env:
           DATABASE_URL: postgresql://medicore:medicore-ci-password@127.0.0.1:5432/medicore_relational
+      - name: Upload versioned API collection
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: medicore-postman-collection-${{ github.sha }}
+          path: MediCore.postman_collection.json
+          if-no-files-found: warn
 
   frontend:
     runs-on: ubuntu-latest
