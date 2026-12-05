@@ -14,6 +14,7 @@ import { createAppointmentsRouter } from "./routes/appointments.js";
 import { createWaitlistRouter } from "./routes/waitlist.js";
 import { createClinicalRouter } from "./routes/clinical.js";
 import { createEncountersRouter } from "./routes/encounters.js";
+import { createAdmissionsRouter } from "./routes/admissions.js";
 
 const openApiDocument = JSON.parse(
   readFileSync(new URL("../openapi.json", import.meta.url), "utf8"),
@@ -77,6 +78,7 @@ export function createApp(options: AppOptions = {}) {
   app.use("/api/waitlist", createWaitlistRouter(database));
   app.use("/api", createClinicalRouter(database));
   app.use("/api/encounters", createEncountersRouter(database));
+  app.use("/api", createAdmissionsRouter(database));
 
   app.use((_request, response) => {
     response.status(404).json({ error: "not_found" });
