@@ -5,7 +5,7 @@ from datetime import datetime, timedelta, timezone
 
 import psycopg
 import pytest
-from psycopg.errors import CheckViolation, ExclusionViolation
+from psycopg.errors import CheckViolation, ExclusionViolation, ForeignKeyViolation
 
 DATABASE_URL = os.getenv("DATABASE_URL")
 pytestmark = pytest.mark.skipif(not DATABASE_URL, reason="DATABASE_URL is not configured")
@@ -79,4 +79,60 @@ def test_postgres_rejects_overlapping_slots_and_invalid_transitions():
                 conn.execute("DELETE FROM appointments WHERE id IN (%s,%s)", (appointment_id, overlap_id))
                 conn.execute("DELETE FROM patients WHERE id=%s", (patient_id,))
                 conn.execute("DELETE FROM clinicians WHERE user_id=%s", (user_id,))
+                conn.execute("DELETE FROM app_users WHERE id=%s", (user_id,))
+
+
+
+def test_postgres_enforces_foreign_keys_invoice_bounds_and_generated_line_totals():
+    user_id, patient_id, bad_clinician_id, invoice_id = (
+        uuid.uuid4(), uuid.uuid4(), uuid.uuid4(), uuid.uuid4()
+    )
+    mrn = f"TEST-{uuid.uuid4().hex[:12]}"
+
+    with psycopg.connect(DATABASE_URL, autocommit=True) as conn:
+        try:
+            with conn.transaction():
+                conn.execute(
+                    "INSERT INTO app_users(id,external_subject,display_name,email) VALUES(%s,%s,%s,%s)",
+                    (user_id, f"invoice-ci-{user_id}", "CI Billing User", "billing-ci@example.invalid"),
+                )
+                with pytest.raises(ForeignKeyViolation):
+                    with conn.transaction():
+                        conn.execute(
+                            "INSERT INTO patients(id,mrn,full_name,date_of_birth,sex,assigned_clinician,created_by) "
+                            "VALUES(%s,%s,%s,%s,%s,%s,%s)",
+                            (uuid.uuid4(), f"TEST-{uuid.uuid4().hex[:12]}", "Missing Clinician",
+                             "1990-01-01", "unknown", bad_clinician_id, user_id),
+                        )
+                conn.execute(
+                    "INSERT INTO patients(id,mrn,full_name,date_of_birth,sex,created_by) "
+                    "VALUES(%s,%s,%s,%s,%s,%s)",
+                    (patient_id, mrn, "CI Invoice Patient", "1990-01-01", "unknown", user_id),
+                )
+                conn.execute(
+                    "INSERT INTO invoices(id,patient_id,currency,total_minor,paid_minor,status) "
+                    "VALUES(%s,%s,'INR',100,0,'issued')",
+                    (invoice_id, patient_id),
+                )
+                line_id = uuid.uuid4()
+                conn.execute(
+                    "INSERT INTO invoice_lines(id,invoice_id,description,quantity,unit_price_minor) "
+                    "VALUES(%s,%s,'Synthetic consultation',2,50)",
+                    (line_id, invoice_id),
+                )
+                calculated = conn.execute(
+                    "SELECT line_total_minor FROM invoice_lines WHERE id=%s", (line_id,)
+                ).fetchone()[0]
+                assert calculated == 100
+                with pytest.raises(CheckViolation):
+                    with conn.transaction():
+                        conn.execute(
+                            "UPDATE invoices SET paid_minor=101,status='part_paid' WHERE id=%s",
+                            (invoice_id,),
+                        )
+        finally:
+            with conn.transaction():
+                conn.execute("DELETE FROM invoice_lines WHERE invoice_id=%s", (invoice_id,))
+                conn.execute("DELETE FROM invoices WHERE id=%s", (invoice_id,))
+                conn.execute("DELETE FROM patients WHERE id=%s", (patient_id,))
                 conn.execute("DELETE FROM app_users WHERE id=%s", (user_id,))

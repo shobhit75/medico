@@ -109,3 +109,15 @@ async def test_billing_role_cannot_use_laboratory_queue_endpoint_for_writes():
     with pytest.raises(HTTPException) as error:
         await create_lab_order(None, member)
     assert error.value.status_code == 403
+
+
+from lib.auth import ensure_patient_access
+
+
+def test_doctor_patient_scope_returns_non_enumerating_404_for_unassigned_record():
+    patient = {"id": "synthetic-patient-001", "assigned_doctor_id": "doctor-a"}
+    ensure_patient_access({"user_id": "doctor-a", "role": "doctor"}, patient)
+    with pytest.raises(HTTPException) as error:
+        ensure_patient_access({"user_id": "doctor-b", "role": "doctor"}, patient)
+    assert error.value.status_code == 404
+    assert error.value.detail == "Patient not found"
