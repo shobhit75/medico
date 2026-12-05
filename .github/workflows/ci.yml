@@ -68,7 +68,7 @@ jobs:
           node-version: "22"
           cache: npm
           cache-dependency-path: frontend/package-lock.json
-      - name: Upgrade packages with published non-major fixes
+      - name: Upgrade packages with published non-major security fixes
         run: npm install --save-exact shadcn@4.24.1 vitest@4.1.12 react-router-dom@7.18.7 vite@8.4.1
       - run: npm ci
       - name: Require a clean dependency audit
