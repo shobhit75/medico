@@ -220,3 +220,10 @@ The email/SMS sandbox endpoint POST /api/integrations/sandbox/messages is enable
 ## Waiting-list workflow
 
 Authorized patient-facing staff can manage the queue under Clinical operations → Waiting list. The requested window is captured in the operator's local time and submitted as an offset-aware UTC timestamp. Entries use waiting → contacted → booked/cancelled transitions; booking requires selecting an appointment belonging to the same patient. State changes use compare-and-set updates to prevent stale concurrent transitions.
+
+
+## PostgreSQL scheduling invariants
+
+Migration `002_scheduling_workflow.sql` installs a PostgreSQL GiST exclusion constraint that blocks overlapping active appointments for a clinician, including overlaps with different start times. A database trigger enforces allowed appointment lifecycle transitions and records status history. CI checks both behaviors against PostgreSQL 16. The application runtime remains MongoDB; this migration proves the relational assessment schema only.
+
+Operational analytics distinguishes `total_slots`, `slots_used`, and `remaining_slots`. A no-show consumes a scheduled slot for utilization purposes; a cancelled appointment does not.

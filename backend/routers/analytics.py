@@ -38,7 +38,7 @@ async def operational_analytics(start:str|None=None,end:str|None=None,member:dic
         availability_query["doctor_id"]=member["user_id"]
     appointments=await db.appointments.find(appointment_query,{"_id":0}).to_list(5000)
     counts={}
-    active_statuses={"scheduled","checked_in","in_consultation","completed"}
+    capacity_used_statuses={"scheduled","checked_in","in_consultation","completed","no_show"}
     for item in appointments:
         state=item.get("status","unknown")
         counts[state]=counts.get(state,0)+1
@@ -59,7 +59,7 @@ async def operational_analytics(start:str|None=None,end:str|None=None,member:dic
                 raise HTTPException(status_code=500,detail="Invalid clinician availability configuration")
             capacity+=(closing-opening)//slot
         day+=timedelta(days=1)
-    booked=sum(1 for item in appointments if item.get("status") in active_statuses)
+    booked=sum(1 for item in appointments if item.get("status") in capacity_used_statuses)
     waits=[]; consults=[]
     for item in appointments:
         stamps=item.get("timestamps") or {}
@@ -82,8 +82,9 @@ async def operational_analytics(start:str|None=None,end:str|None=None,member:dic
     occupied=await db.admissions.count_documents({"status":"admitted"})
     return {
         "period":{"start":start_at.isoformat(),"end_exclusive":end_at.isoformat()},
-        "appointments":{"by_status":counts,"active_bookings":booked,
-            "available_slots":capacity,"utilization_percent":utilization_percent(booked,capacity)},
+        "appointments":{"by_status":counts,"slots_used":booked,
+            "total_slots":capacity,"remaining_slots":max(0,capacity-booked),
+            "utilization_percent":utilization_percent(booked,capacity)},
         "waiting_time_minutes":{"average":average_minutes(waits),"sample_size":len(waits)},
         "consultation_duration_minutes":{"average":average_minutes(consults),"sample_size":len(consults)},
         "laboratory_turnaround_minutes":{"average":average_minutes(turnaround),"sample_size":len(turnaround),
