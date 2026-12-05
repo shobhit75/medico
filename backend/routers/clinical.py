@@ -4,6 +4,7 @@ from datetime import datetime, timezone
 
 from fastapi import APIRouter, Depends, HTTPException
 from pymongo import ReturnDocument
+from pymongo.errors import DuplicateKeyError
 
 from lib.auth import current_member
 from lib.db import db
@@ -11,10 +12,10 @@ from models.clinical import (
     Admission, AdmissionCreate, Invoice, InvoiceCreate, LabOrder, LabOrderCreate,
     LabOrderUpdate, PaymentCreate, PaymentRecord, Prescription, PrescriptionCreate,
 )
+from models.patients import PatientEvent
 
 router = APIRouter(prefix="/api")
 logger = logging.getLogger(__name__)
-
 CLINICAL = {"admin", "doctor", "nurse"}
 PRESCRIBE = {"admin", "doctor"}
 BILLING = {"admin", "front_desk"}
@@ -27,23 +28,27 @@ async def _patient(patient_id: str) -> dict:
     return patient
 
 
-async def _audit(member: dict, action: str, entity: str, entity_id: str, details: dict | None = None) -> None:
-    """Append-only operational audit entry; never put secrets or full clinical payloads here."""
-    await db.audit_logs.insert_one({
-        "actor_id": member.get("user_id", ""),
-        "actor_name": member.get("name", ""),
-        "actor_role": member.get("role", ""),
-        "action": action,
-        "entity": entity,
-        "entity_id": entity_id,
-        "details": details or {},
-        "created_at": datetime.now(timezone.utc),
-    })
-
-
 def _require(member: dict, roles: set[str]) -> None:
     if member.get("role") not in roles:
         raise HTTPException(status_code=403, detail="Not allowed for your role")
+
+
+async def _audit(member: dict, action: str, entity: str, entity_id: str, details: dict | None = None) -> None:
+    """Append-only operational audit entry; never include full clinical payloads or secrets."""
+    await db.audit_logs.insert_one({
+        "actor_id": member.get("user_id", ""), "actor_name": member.get("name", ""),
+        "actor_role": member.get("role", ""), "action": action, "entity": entity,
+        "entity_id": entity_id, "details": details or {}, "created_at": datetime.now(timezone.utc),
+    })
+
+
+async def _event(patient: dict, member: dict, type_: str, content: str, meta: dict | None = None) -> None:
+    record = PatientEvent(
+        patient_id=patient["id"], patient_name=patient.get("full_name", ""),
+        type=type_, content=content, author_id=member.get("user_id", ""),
+        author_name=member.get("name", ""), meta=meta or {},
+    )
+    await db.events.insert_one(record.model_dump())
 
 
 @router.get("/prescriptions", response_model=list[Prescription])
@@ -65,12 +70,8 @@ async def create_prescription(body: PrescriptionCreate, member: dict = Depends(c
         items=body.items, prescriber_id=member["user_id"], prescriber_name=member.get("name", ""),
     )
     await db.prescriptions.insert_one(record.model_dump())
-    await db.events.insert_one({
-        "id": f"rx-{record.id}", "patient_id": patient["id"], "patient_name": patient["full_name"],
-        "type": "prescription", "content": f"Prescription issued with {len(record.items)} medication item(s)",
-        "author_id": member["user_id"], "author_name": member.get("name", ""), "meta": {"prescription_id": record.id},
-        "created_at": record.created_at,
-    })
+    await _event(patient, member, "prescription", f"Prescription issued with {len(record.items)} medication item(s)",
+                 {"prescription_id": record.id})
     await _audit(member, "create", "prescription", record.id, {"patient_id": patient["id"], "item_count": len(record.items)})
     return record
 
@@ -86,6 +87,8 @@ async def discontinue_prescription(prescription_id: str, member: dict = Depends(
     )
     if doc is None:
         raise HTTPException(status_code=404, detail="Issued prescription not found")
+    patient = await _patient(doc["patient_id"])
+    await _event(patient, member, "prescription", "Prescription discontinued", {"prescription_id": prescription_id})
     await _audit(member, "discontinue", "prescription", prescription_id)
     return Prescription(**doc)
 
@@ -112,6 +115,8 @@ async def create_lab_order(body: LabOrderCreate, member: dict = Depends(current_
         ordered_by=member["user_id"], ordered_by_name=member.get("name", ""),
     )
     await db.lab_orders.insert_one(order.model_dump())
+    await _event(patient, member, "lab_order", f"Diagnostic order placed: {order.test_name}",
+                 {"lab_order_id": order.id, "priority": order.priority})
     await _audit(member, "create", "lab_order", order.id, {"patient_id": patient["id"], "priority": order.priority})
     return order
 
@@ -131,13 +136,23 @@ async def update_lab_order(order_id: str, body: LabOrderUpdate, member: dict = D
     }
     if "status" in updates and updates["status"] != current["status"] and updates["status"] not in transitions[current["status"]]:
         raise HTTPException(status_code=409, detail=f"Invalid lab status transition: {current['status']} → {updates['status']}")
-    if "result_summary" in updates and member["role"] not in {"admin", "doctor", "nurse"}:
-        raise HTTPException(status_code=403, detail="Only clinical staff can enter results")
     now = datetime.now(timezone.utc)
     updates["updated_at"] = now
     if updates.get("status") == "completed":
         updates["completed_at"] = now
-    doc = await db.lab_orders.find_one_and_update({"id": order_id}, {"$set": updates}, return_document=ReturnDocument.AFTER)
+    doc = await db.lab_orders.find_one_and_update(
+        {"id": order_id, "status": current["status"]},
+        {"$set": updates}, return_document=ReturnDocument.AFTER,
+    )
+    if doc is None:
+        raise HTTPException(status_code=409, detail="Lab order changed; refresh and retry")
+    patient = await _patient(doc["patient_id"])
+    if updates.get("status"):
+        await _event(patient, member, "lab_order", f"Diagnostic order status changed to {updates['status']}",
+                     {"lab_order_id": order_id, "status": updates["status"]})
+    elif "result_summary" in updates:
+        await _event(patient, member, "lab_order", f"Diagnostic result recorded for {doc['test_name']}",
+                     {"lab_order_id": order_id})
     await _audit(member, "update", "lab_order", order_id, {"changed_fields": sorted(updates)})
     return LabOrder(**doc)
 
@@ -152,8 +167,10 @@ async def list_admissions(status: str | None = "admitted", member: dict = Depend
 
 @router.post("/admissions", response_model=Admission, status_code=201)
 async def admit_patient(body: AdmissionCreate, member: dict = Depends(current_member)):
-    _require(member, {"admin", "doctor", "nurse"})
+    _require(member, CLINICAL)
     patient = await _patient(body.patient_id)
+    if patient.get("status") == "discharged":
+        raise HTTPException(status_code=409, detail="Reactivate the patient record before admission")
     active = await db.admissions.find_one({"patient_id": body.patient_id, "status": "admitted"})
     if active:
         raise HTTPException(status_code=409, detail="Patient already has an active admission")
@@ -165,14 +182,16 @@ async def admit_patient(body: AdmissionCreate, member: dict = Depends(current_me
         bed=body.bed.strip(), diagnosis=body.diagnosis.strip(), notes=body.notes.strip(),
         admitted_by=member["user_id"], admitted_by_name=member.get("name", ""),
     )
-    await db.admissions.insert_one(record.model_dump())
-    await db.patients.update_one({"id": patient["id"]}, {"$set": {"status": "active", "updated_at": record.admitted_at}})
-    await db.events.insert_one({
-        "id": f"admission-{record.id}", "patient_id": patient["id"], "patient_name": patient["full_name"],
-        "type": "admission", "content": f"Admitted to {record.ward}, bed {record.bed}",
-        "author_id": member["user_id"], "author_name": member.get("name", ""), "meta": {"admission_id": record.id},
-        "created_at": record.admitted_at,
-    })
+    try:
+        await db.admissions.insert_one(record.model_dump())
+    except DuplicateKeyError:
+        raise HTTPException(status_code=409, detail="Patient or bed already has an active admission")
+    await db.patients.update_one(
+        {"id": patient["id"], "status": {"$ne": "discharged"}},
+        {"$set": {"status": "active", "updated_at": record.admitted_at}},
+    )
+    await _event(patient, member, "admission", f"Admitted to {record.ward}, bed {record.bed}",
+                 {"admission_id": record.id})
     await _audit(member, "admit", "admission", record.id, {"patient_id": patient["id"], "ward": record.ward, "bed": record.bed})
     return record
 
@@ -188,6 +207,13 @@ async def discharge_patient(admission_id: str, member: dict = Depends(current_me
     )
     if doc is None:
         raise HTTPException(status_code=404, detail="Active admission not found")
+    await db.patients.update_one(
+        {"id": doc["patient_id"], "status": "active"},
+        {"$set": {"status": "discharged", "updated_at": now}},
+    )
+    patient = await _patient(doc["patient_id"])
+    await _event(patient, member, "discharge", f"Discharged from {doc['ward']}, bed {doc['bed']}",
+                 {"admission_id": admission_id})
     await _audit(member, "discharge", "admission", admission_id, {"patient_id": doc["patient_id"]})
     return Admission(**doc)
 
@@ -205,7 +231,7 @@ async def create_invoice(body: InvoiceCreate, member: dict = Depends(current_mem
     _require(member, BILLING)
     patient = await _patient(body.patient_id)
     total = sum(line.quantity * line.unit_price_minor for line in body.lines)
-    if total > 1000000000:
+    if total > 1_000_000_000:
         raise HTTPException(status_code=422, detail="Invoice total exceeds the allowed limit")
     invoice = Invoice(
         patient_id=patient["id"], patient_name=patient["full_name"], currency=body.currency,
@@ -213,6 +239,8 @@ async def create_invoice(body: InvoiceCreate, member: dict = Depends(current_mem
         created_by=member["user_id"], created_by_name=member.get("name", ""),
     )
     await db.invoices.insert_one(invoice.model_dump())
+    await _event(patient, member, "billing", f"Draft invoice created: {invoice.currency} {invoice.total_minor / 100:.2f}",
+                 {"invoice_id": invoice.id})
     await _audit(member, "create", "invoice", invoice.id, {"patient_id": patient["id"], "total_minor": total, "currency": body.currency})
     return invoice
 
@@ -227,6 +255,9 @@ async def issue_invoice(invoice_id: str, member: dict = Depends(current_member))
     )
     if doc is None:
         raise HTTPException(status_code=409, detail="Draft invoice not found or already issued")
+    patient = await _patient(doc["patient_id"])
+    await _event(patient, member, "billing", f"Invoice issued: {doc['currency']} {doc['total_minor'] / 100:.2f}",
+                 {"invoice_id": invoice_id})
     await _audit(member, "issue", "invoice", invoice_id)
     return Invoice(**doc)
 
@@ -246,7 +277,6 @@ async def record_payment(invoice_id: str, body: PaymentCreate, member: dict = De
     )
     new_paid = current["amount_paid_minor"] + payment.amount_minor
     new_status = "paid" if new_paid == current["total_minor"] else "part_paid"
-    # Conditional update prevents concurrent payments from overwriting one another.
     doc = await db.invoices.find_one_and_update(
         {"id": invoice_id, "amount_paid_minor": current["amount_paid_minor"], "status": current["status"]},
         {"$inc": {"amount_paid_minor": payment.amount_minor}, "$push": {"payments": payment.model_dump()},
@@ -255,5 +285,8 @@ async def record_payment(invoice_id: str, body: PaymentCreate, member: dict = De
     )
     if doc is None:
         raise HTTPException(status_code=409, detail="Invoice changed; refresh before retrying payment")
+    patient = await _patient(doc["patient_id"])
+    await _event(patient, member, "billing", f"Payment recorded: {doc['currency']} {payment.amount_minor / 100:.2f}",
+                 {"invoice_id": invoice_id, "payment_id": payment.id})
     await _audit(member, "payment", "invoice", invoice_id, {"amount_minor": payment.amount_minor, "method": payment.method})
     return Invoice(**doc)
