@@ -11,7 +11,7 @@ cd backend
 MONGO_URL="$MONGO_URL" DB_NAME="medicore" DATABASE_URL="$DATABASE_URL" python -m postgres.reconcile
 ```
 
-The command reports:
+Run this against an immutable MongoDB snapshot or during a controlled maintenance window so source writes do not drift while collections are scanned. PostgreSQL target counts share a repeatable-read, read-only transaction. The command reports:
 - MongoDB source collection counts.
 - Expected PostgreSQL table counts after known one-to-many splits (prescription items, invoice lines and payments).
 - Actual PostgreSQL counts and per-table deltas.
