@@ -25,6 +25,13 @@ const ITEMS: NavItem[] = [
 
 export function SidebarNav({ onNavigate }: { onNavigate?: () => void }) {
   const { data: member } = useQuery({ queryKey: ["me"], queryFn: () => apiGet<Member>("/me"), retry: false, staleTime: 60_000 });
+  const { data: notices } = useQuery({
+    queryKey: ["notifications"],
+    queryFn: () => apiGet<{ unread_count: number }>("/notifications"),
+    enabled: !!member,
+    refetchInterval: 30_000,
+    retry: false,
+  });
   return (
     <div className="flex h-full flex-col bg-sidebar text-sidebar-foreground">
       <div className="flex items-center gap-3 px-5 pt-6 pb-5">
@@ -37,7 +44,7 @@ export function SidebarNav({ onNavigate }: { onNavigate?: () => void }) {
             data-testid={`nav-link-${item.label.toLowerCase().replace(/[^a-z]+/g, "-")}`}
             className={({ isActive }) => cn("flex items-center gap-3 rounded-lg px-3 py-2 text-sm transition-colors duration-150",
               isActive ? "bg-sidebar-accent font-medium text-sidebar-accent-foreground" : "text-white/70 hover:bg-white/10 hover:text-white")}>
-            <item.icon className="h-4 w-4" />{item.label}
+            <item.icon className="h-4 w-4" />{item.label}{item.to === "/notifications" && !!notices?.unread_count && <span className="ml-auto rounded-full bg-primary px-2 py-0.5 text-[10px] leading-none text-primary-foreground">{notices.unread_count > 99 ? "99+" : notices.unread_count}</span>}
           </NavLink>
         ))}
       </nav>
