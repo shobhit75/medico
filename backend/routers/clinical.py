@@ -114,7 +114,7 @@ async def list_lab_orders(patient_id: str | None = None, status: str | None = No
 @router.post("/lab-orders", response_model=LabOrder, status_code=201)
 async def create_lab_order(body: LabOrderCreate, member: dict = Depends(current_member)):
     _require(member, CLINICAL)
-    patient = await _patient(body.patient_id)
+    patient = await _patient(body.patient_id, member)
     order = LabOrder(
         patient_id=patient["id"], patient_name=patient["full_name"], test_name=body.test_name.strip(),
         specimen=body.specimen.strip(), priority=body.priority, notes=body.notes.strip(),
@@ -152,7 +152,7 @@ async def update_lab_order(order_id: str, body: LabOrderUpdate, member: dict = D
     )
     if doc is None:
         raise HTTPException(status_code=409, detail="Lab order changed; refresh and retry")
-    patient = await _patient(doc["patient_id"])
+    patient = await _patient(doc["patient_id"], member)
     if updates.get("status"):
         await _event(patient, member, "lab_order", f"Diagnostic order status changed to {updates['status']}",
                      {"lab_order_id": order_id, "status": updates["status"]})
