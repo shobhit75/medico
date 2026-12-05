@@ -34,7 +34,7 @@ def test_migrations_install_constraints_and_triggers():
             ).fetchall()
         }
         assert triggers == {"appointments_validate_transition", "appointments_record_status_history"}
-        assert conn.execute("SELECT count(*) FROM schema_migrations").fetchone()[0] >= 3
+        assert conn.execute("SELECT count(*) FROM schema_migrations").fetchone()[0] >= 4
 
 
 def test_postgres_rejects_overlapping_slots_and_invalid_transitions():
@@ -142,4 +142,63 @@ def test_postgres_enforces_foreign_keys_invoice_bounds_and_generated_line_totals
                 conn.execute("DELETE FROM invoice_lines WHERE invoice_id=%s", (invoice_id,))
                 conn.execute("DELETE FROM invoices WHERE id=%s", (invoice_id,))
                 conn.execute("DELETE FROM patients WHERE id=%s", (patient_id,))
+                conn.execute("DELETE FROM app_users WHERE id=%s", (user_id,))
+
+
+
+def test_postgres_workflow_tables_and_availability_constraints():
+    user_id, patient_id = uuid.uuid4(), uuid.uuid4()
+    mrn = f"TEST-{uuid.uuid4().hex[:12]}"
+    availability_id, event_id, notification_id = uuid.uuid4(), uuid.uuid4(), uuid.uuid4()
+    with psycopg.connect(DATABASE_URL, autocommit=True) as conn:
+        try:
+            with conn.transaction():
+                conn.execute(
+                    "INSERT INTO app_users(id,external_subject,display_name,email) VALUES(%s,%s,%s,%s)",
+                    (user_id, f"workflow-ci-{user_id}", "CI Workflow User", "workflow-ci@example.invalid"),
+                )
+                conn.execute("INSERT INTO clinicians(user_id) VALUES(%s)", (user_id,))
+                conn.execute(
+                    "INSERT INTO patients(id,mrn,full_name,date_of_birth,sex,created_by) "
+                    "VALUES(%s,%s,%s,%s,%s,%s)",
+                    (patient_id, mrn, "CI Workflow Patient", "1990-01-01", "unknown", user_id),
+                )
+                conn.execute(
+                    "INSERT INTO doctor_availability(id,clinician_id,weekday,start_time,end_time,slot_minutes) "
+                    "VALUES(%s,%s,1,'09:00','17:00',30)",
+                    (availability_id, user_id),
+                )
+                with pytest.raises(CheckViolation):
+                    with conn.transaction():
+                        conn.execute(
+                            "INSERT INTO doctor_availability(clinician_id,weekday,start_time,end_time,slot_minutes) "
+                            "VALUES(%s,2,'09:00','17:00',0)",
+                            (user_id,),
+                        )
+                with pytest.raises(CheckViolation):
+                    with conn.transaction():
+                        conn.execute(
+                            "INSERT INTO doctor_availability(clinician_id,weekday,start_time,end_time,slot_minutes) "
+                            "VALUES(%s,3,'17:00','09:00',30)",
+                            (user_id,),
+                        )
+                conn.execute(
+                    "INSERT INTO patient_events(id,patient_id,event_type,content,author_id,author_name) "
+                    "VALUES(%s,%s,'note','Synthetic timeline event',%s,'CI Workflow User')",
+                    (event_id, patient_id, user_id),
+                )
+                conn.execute(
+                    "INSERT INTO user_notifications(id,user_id,kind,title,message) "
+                    "VALUES(%s,%s,'test','Synthetic notice','CI workflow check')",
+                    (notification_id, user_id),
+                )
+                assert conn.execute("SELECT count(*) FROM patient_events WHERE id=%s", (event_id,)).fetchone()[0] == 1
+                assert conn.execute("SELECT count(*) FROM user_notifications WHERE id=%s", (notification_id,)).fetchone()[0] == 1
+        finally:
+            with conn.transaction():
+                conn.execute("DELETE FROM user_notifications WHERE id=%s", (notification_id,))
+                conn.execute("DELETE FROM patient_events WHERE id=%s", (event_id,))
+                conn.execute("DELETE FROM doctor_availability WHERE id=%s", (availability_id,))
+                conn.execute("DELETE FROM patients WHERE id=%s", (patient_id,))
+                conn.execute("DELETE FROM clinicians WHERE user_id=%s", (user_id,))
                 conn.execute("DELETE FROM app_users WHERE id=%s", (user_id,))

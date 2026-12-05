@@ -30,3 +30,5 @@ The JSON report contains collection counts and aggregate issue codes only. It ne
 
 
 The preflight includes MongoDB `events`, `doctor_availability`, `notifications` and `audit_logs` collections. It verifies their patient/user/clinician references and schedule bounds. Imported user/author/actor and clinician identifiers must be resolved from the source Clerk subject into the PostgreSQL `app_users.id`/clinician UUIDs by the separately reviewed ETL; the preflight itself never rewrites or maps identifiers.
+
+The target schema uses four numbered PostgreSQL migrations. CI tests the appointment overlap/state rules, invoice and foreign-key integrity, plus the workflow-event, notification and clinician-availability tables. The availability constraint is also tested against zero-length slot values and invalid time windows.
