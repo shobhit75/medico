@@ -98,6 +98,7 @@ jobs:
           cache: npm
           cache-dependency-path: frontend/package-lock.json
       - run: npm ci
+      - run: npm run test:unit
       - name: Report dependency advisories
         run: |
           npm audit --json > /tmp/medicore-npm-audit.json || true

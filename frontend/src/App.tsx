@@ -3,6 +3,7 @@ import { Navigate, Route, Routes, useLocation } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { apiGet } from "@/lib/api";
 import type { Member, StaffRole } from "@/lib/types";
+import { defaultHomePathForRole } from "@/lib/roleRoutes";
 import { Show, SignIn, SignUp, RedirectToSignIn } from "@clerk/react";
 import AppLayout from "@/components/layout/AppLayout";
 
@@ -30,8 +31,6 @@ const ALL_ROLES: StaffRole[] = ["admin", "doctor", "nurse", "front_desk", "lab_t
 const PATIENT_ROLES: StaffRole[] = ["admin", "doctor", "nurse", "front_desk"];
 const CLINICAL_ROLES: StaffRole[] = ["admin", "doctor", "nurse"];
 const REPORT_ROLES: StaffRole[] = ["admin", "doctor", "nurse", "front_desk"];
-const DASHBOARD_ROLES: StaffRole[] = ["admin", "doctor", "nurse", "front_desk"];
-
 function HomeRoute() {
   const { data: member, isPending, isError } = useQuery({
     queryKey: ["me"],
@@ -48,8 +47,9 @@ function HomeRoute() {
       MediCore could not verify your staff role. Refresh the page or sign in again.
     </div>;
   }
-  if (!DASHBOARD_ROLES.includes(member.role)) {
-    return <Navigate to="/clinical" replace />;
+  const homePath = defaultHomePathForRole(member.role);
+  if (homePath !== "/") {
+    return <Navigate to={homePath} replace />;
   }
   return <Page component={Dashboard} />;
 }

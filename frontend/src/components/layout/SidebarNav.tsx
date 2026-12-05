@@ -5,13 +5,14 @@ import { UserButton } from "@clerk/react";
 import { useQuery } from "@tanstack/react-query";
 import { apiGet } from "@/lib/api";
 import type { Member, StaffRole } from "@/lib/types";
+import { DASHBOARD_ROLES } from "@/lib/roleRoutes";
 import { ROLE_LABEL } from "@/lib/status";
 import { cn } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
 
 interface NavItem { to: string; label: string; icon: LucideIcon; end?: boolean; adminOnly?: boolean; roles?: StaffRole[]; }
 const ITEMS: NavItem[] = [
-  { to: "/", label: "Dashboard", icon: LayoutDashboard, end: true, roles: ["admin", "doctor", "nurse", "front_desk"] },
+  { to: "/", label: "Dashboard", icon: LayoutDashboard, end: true, roles: DASHBOARD_ROLES },
   { to: "/patients", label: "Patients", icon: Users, roles: ["admin", "doctor", "nurse", "front_desk"] },
   { to: "/appointments", label: "Appointments", icon: CalendarDays, roles: ["admin", "doctor", "nurse", "front_desk"] },
   { to: "/documents", label: "Documents", icon: FileText, roles: ["admin", "doctor", "nurse", "front_desk"] },

@@ -271,3 +271,5 @@ A synthetic-only security incident tabletop pack is available in [docs/INCIDENT_
 Backend integration tests now use disposable MongoDB to exercise patient assignment/IDOR, appointment lifecycle, wait-list booking, consent-controlled FHIR export and atomic concurrent payment handling. Appointment booking concurrency tests verify only one simultaneous overlapping booking is accepted and cancellation releases the slot. Cross-patient doctor denials remain a generic 404 and emit an audit event that deliberately excludes the target patient ID, MRN and clinical data.
 
 The PostgreSQL schema is still an assessment target with read-only MongoDB preflight; no operational data ETL or application datastore cut-over has been run. Actual Clerk tenant/browser testing, external messaging/FHIR conformance, production staging/HTTPS/backup controls, owner-enabled GitHub branch protection and a human incident tabletop remain external sign-off gates.
+
+Frontend CI runs the role landing-policy unit tests: administrators/doctors/nurses/front desk go to the clinical dashboard; lab technicians and billing officers land in their role-scoped Clinical operations tabs.
