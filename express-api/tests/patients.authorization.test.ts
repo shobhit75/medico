@@ -87,6 +87,7 @@ describe("Express patient resource authorization", () => {
     expect(spec.openapi).toBe("3.1.0");
     expect(spec.paths?.["/api/patients"]).toBeDefined();
     expect(spec.paths?.["/api/appointments"]).toBeDefined();
+    expect(spec.paths?.["/api/waitlist"]).toBeDefined();
 
     const docsResponse = await fetch(`${baseUrl}/docs/`);
     expect(docsResponse.status).toBe(200);
