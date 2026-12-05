@@ -43,6 +43,7 @@ interface LabOrderRow extends QueryResultRow {
   id: string;
   patient_id: string;
   patient_name: string;
+  assigned_clinician: string | null;
   test_code: string;
   test_name: string;
   specimen: string;
@@ -137,6 +138,7 @@ const LAB_ORDER_SELECT = `
     lo.id::text AS id,
     lo.patient_id::text AS patient_id,
     p.full_name AS patient_name,
+    p.assigned_clinician::text AS assigned_clinician,
     lo.test_code,
     lo.test_name,
     lo.specimen,
@@ -246,6 +248,7 @@ async function insertPatientEvent(
   eventType: "prescription" | "lab_order",
   content: string,
   meta: Record<string, unknown>,
+  assignedClinician: string | null = null,
 ): Promise<void> {
   await client.query(
     `
@@ -256,6 +259,16 @@ async function insertPatientEvent(
     `,
     [patientId, eventType, content, member.id, member.displayName, JSON.stringify(meta)],
   );
+  if (assignedClinician && assignedClinician !== member.id) {
+    await client.query(
+      `
+        INSERT INTO user_notifications (user_id, kind, title, message, link)
+        VALUES ($1::uuid, $2, 'Clinical record updated',
+          'A clinical update was added to an assigned patient record.', $3)
+      `,
+      [assignedClinician, eventType, `/patients/${patientId}`],
+    );
+  }
 }
 
 async function loadPrescription(
@@ -448,6 +461,7 @@ export function createClinicalRouter(database: Pool): Router {
         "prescription",
         `Prescription issued with ${parsed.data.items.length} medication item(s)`,
         { prescription_id: prescriptionId },
+        patient.assigned_clinician,
       );
       await auditClinical(client, member, "create", "prescription", prescriptionId, {
         patient_id: patient.id,
@@ -495,7 +509,8 @@ export function createClinicalRouter(database: Pool): Router {
         status: PrescriptionStatus;
       } & QueryResultRow>(
         `
-          SELECT rx.id::text AS id, rx.patient_id::text AS patient_id, rx.status
+          SELECT rx.id::text AS id, rx.patient_id::text AS patient_id, rx.status,
+                 p.assigned_clinician::text AS assigned_clinician
           FROM prescriptions AS rx
           JOIN patients AS p ON p.id = rx.patient_id
           WHERE rx.id = $1::uuid
@@ -521,6 +536,7 @@ export function createClinicalRouter(database: Pool): Router {
         "prescription",
         "Prescription discontinued",
         { prescription_id: idCheck.data },
+        prescription.assigned_clinician,
       );
       await auditClinical(client, member, "discontinue", "prescription", idCheck.data, {
         patient_id: prescription.patient_id,
@@ -635,6 +651,7 @@ export function createClinicalRouter(database: Pool): Router {
         "lab_order",
         `Diagnostic order placed: ${parsed.data.test_name}`,
         { lab_order_id: orderId, priority: parsed.data.priority },
+        patient.assigned_clinician,
       );
       await auditClinical(client, member, "create", "lab_order", orderId, {
         patient_id: patient.id,
@@ -705,6 +722,7 @@ export function createClinicalRouter(database: Pool): Router {
         "lab_order",
         `Diagnostic order status changed to ${target}`,
         { lab_order_id: idCheck.data, status: target },
+        existing.assigned_clinician,
       );
       await auditClinical(client, member, "update", "lab_order", idCheck.data, {
         from_status: existing.status,
@@ -805,6 +823,7 @@ export function createClinicalRouter(database: Pool): Router {
           ? `Diagnostic results recorded and order completed (${rows.length} observation(s))`
           : `Diagnostic results recorded (${rows.length} observation(s))`,
         { lab_order_id: idCheck.data, observation_count: rows.length, completed: parsed.data.complete },
+        existing.assigned_clinician,
       );
       await auditClinical(client, member, "record_observations", "lab_order", idCheck.data, {
         observation_count: rows.length,
@@ -853,7 +872,12 @@ export function createClinicalRouter(database: Pool): Router {
     }
     response.status(201).json({
       order: outcome.order,
-      observations: outcome.observations,
+      observations: outcome.observations.map((observation) => ({
+        ...observation,
+        value_numeric: observation.value_numeric === null ? null : Number(observation.value_numeric),
+        reference_low: observation.reference_low === null ? null : Number(observation.reference_low),
+        reference_high: observation.reference_high === null ? null : Number(observation.reference_high),
+      })),
     });
   });
 
@@ -901,13 +925,21 @@ export function createClinicalRouter(database: Pool): Router {
           COALESCE(author.external_subject, '') AS observed_by,
           obs.observed_by_name
         FROM lab_observations AS obs
+        JOIN lab_orders AS lo ON lo.id = obs.lab_order_id
+        JOIN patients AS p ON p.id = lo.patient_id
         LEFT JOIN app_users AS author ON author.id = obs.observed_by
         WHERE obs.lab_order_id = $1::uuid
+          ${doctorScoped(member) ? "AND p.assigned_clinician = $2::uuid" : ""}
         ORDER BY obs.observed_at, obs.id
       `,
-      [idCheck.data],
+      doctorScoped(member) ? [idCheck.data, member.id] : [idCheck.data],
     );
-    response.json(result.rows);
+    response.json(result.rows.map((observation) => ({
+      ...observation,
+      value_numeric: observation.value_numeric === null ? null : Number(observation.value_numeric),
+      reference_low: observation.reference_low === null ? null : Number(observation.reference_low),
+      reference_high: observation.reference_high === null ? null : Number(observation.reference_high),
+    })));
   });
 
   return router;
