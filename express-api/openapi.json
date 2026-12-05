@@ -42,6 +42,14 @@
     {
       "name": "Billing",
       "description": "Draft invoices and a transactional payment ledger; no payment processor is called"
+    },
+    {
+      "name": "Consents",
+      "description": "Append-only consent history and withdrawal"
+    },
+    {
+      "name": "FHIR R4",
+      "description": "Consent-gated interoperability export"
     }
   ],
   "components": {
@@ -1094,6 +1102,120 @@
           },
           "updated_at": {
             "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "ConsentCreate": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "scope",
+          "granted",
+          "source"
+        ],
+        "properties": {
+          "scope": {
+            "type": "string",
+            "enum": [
+              "treatment",
+              "records",
+              "interoperability",
+              "analytics",
+              "notifications"
+            ]
+          },
+          "granted": {
+            "type": "boolean"
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "paper",
+              "portal",
+              "verbal",
+              "other"
+            ]
+          },
+          "reference_code": {
+            "type": "string",
+            "maxLength": 100
+          },
+          "valid_until": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          }
+        }
+      },
+      "ConsentRecord": {
+        "type": "object",
+        "required": [
+          "id",
+          "patient_id",
+          "scope",
+          "granted",
+          "source",
+          "recorded_at"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "patient_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "scope": {
+            "type": "string",
+            "enum": [
+              "treatment",
+              "records",
+              "interoperability",
+              "analytics",
+              "notifications"
+            ]
+          },
+          "granted": {
+            "type": "boolean"
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "paper",
+              "portal",
+              "verbal",
+              "other"
+            ]
+          },
+          "reference_code": {
+            "type": "string"
+          },
+          "recorded_by": {
+            "type": "string"
+          },
+          "recorded_by_name": {
+            "type": "string"
+          },
+          "recorded_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "valid_until": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "revoked_at": {
+            "type": [
+              "string",
+              "null"
+            ],
             "format": "date-time"
           }
         }
@@ -2735,6 +2857,198 @@
           },
           "409": {
             "description": "Invoice already paid or otherwise not voidable"
+          }
+        }
+      }
+    },
+    "/api/patients/{patientId}/consents": {
+      "parameters": [
+        {
+          "name": "patientId",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      ],
+      "get": {
+        "tags": [
+          "Consents"
+        ],
+        "summary": "Read append-only consent history for an authorized patient",
+        "responses": {
+          "200": {
+            "description": "Consent history",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ConsentRecord"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Role not permitted"
+          },
+          "404": {
+            "description": "Patient not found"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Consents"
+        ],
+        "summary": "Record a consent decision without overwriting prior history",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConsentCreate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Consent decision recorded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConsentRecord"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Role not permitted"
+          },
+          "404": {
+            "description": "Patient not found"
+          },
+          "422": {
+            "description": "Invalid consent payload"
+          }
+        }
+      }
+    },
+    "/api/patients/{patientId}/consents/{scope}/revoke": {
+      "post": {
+        "tags": [
+          "Consents"
+        ],
+        "summary": "Withdraw the latest active grant by recording a new denied consent record",
+        "parameters": [
+          {
+            "name": "patientId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "scope",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "treatment",
+                "records",
+                "interoperability",
+                "analytics",
+                "notifications"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Consent withdrawal recorded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConsentRecord"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Role not permitted"
+          },
+          "404": {
+            "description": "Patient not found"
+          },
+          "409": {
+            "description": "No active grant exists to withdraw"
+          }
+        }
+      }
+    },
+    "/fhir/R4/Patient/{patientId}": {
+      "get": {
+        "tags": [
+          "FHIR R4"
+        ],
+        "summary": "Read a FHIR R4 Patient resource when current interoperability consent is present",
+        "parameters": [
+          {
+            "name": "patientId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "FHIR Patient resource"
+          },
+          "403": {
+            "description": "Role or interoperability consent required"
+          },
+          "404": {
+            "description": "Patient not found"
+          }
+        }
+      }
+    },
+    "/fhir/R4/Patient/{patientId}/$everything": {
+      "get": {
+        "tags": [
+          "FHIR R4"
+        ],
+        "summary": "Export a consent-gated FHIR R4 bundle containing supported relational resources",
+        "parameters": [
+          {
+            "name": "patientId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "FHIR Bundle searchset of Patient, Appointment, Encounter and Observation"
+          },
+          "403": {
+            "description": "Role or interoperability consent required"
+          },
+          "404": {
+            "description": "Patient not found"
           }
         }
       }
