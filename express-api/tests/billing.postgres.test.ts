@@ -139,6 +139,17 @@ postgresTest("records idempotent invoice payments exactly once and prevents over
     expect(retriedInvoice.amount_paid_minor).toBe(3000);
     expect(retriedInvoice.payments).toHaveLength(1);
 
+    const reusedKeyWithDifferentDetails = await fetch(`${baseUrl}/api/invoices/${created.id}/payments`, {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify({
+        ...firstPaymentBody,
+        amount_minor: 3500,
+        reference: "different-synthetic-reference",
+      }),
+    });
+    expect(reusedKeyWithDifferentDetails.status).toBe(409);
+
     const finalPayment = await fetch(`${baseUrl}/api/invoices/${created.id}/payments`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
