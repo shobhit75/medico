@@ -8,6 +8,7 @@ from __future__ import annotations
 import argparse
 import json
 import re
+import sys
 from collections import OrderedDict
 from pathlib import Path
 from typing import Any
@@ -112,7 +113,7 @@ def build_collection(openapi: dict[str, Any]) -> dict[str, Any]:
     return {
         "info": {
             "name": "MediCore API",
-            "description": "Versioned collection generated from MediCore FastAPI OpenAPI. Use synthetic data only in development.",
+            "description": f"Versioned collection generated from MediCore FastAPI OpenAPI. Use synthetic data only in development. Includes {len(operations_seen)} HTTP operations.",
             "schema": POSTMAN_SCHEMA,
             "version": str(openapi.get("info", {}).get("version", "1.0.0")),
         },
@@ -125,7 +126,6 @@ def build_collection(openapi: dict[str, Any]) -> dict[str, Any]:
             {"key": "clerkSessionToken", "value": "replace-with-a-short-lived-development-session-token"},
         ],
         "item": [{"name": name, "item": items} for name, items in groups.items()],
-        "x-medi-core-operation-count": len(operations_seen),
     }
 
 
@@ -134,12 +134,16 @@ def main() -> int:
     parser.add_argument("--output", type=Path, default=Path("../MediCore.postman_collection.json"))
     args = parser.parse_args()
 
+    backend_root = Path(__file__).resolve().parents[1]
+    if str(backend_root) not in sys.path:
+        sys.path.insert(0, str(backend_root))
     from server import app
 
     collection = build_collection(app.openapi())
     args.output.parent.mkdir(parents=True, exist_ok=True)
     args.output.write_text(json.dumps(collection, indent=2) + "\n", encoding="utf-8")
-    print(f"Exported {collection['x-medi-core-operation-count']} operations to {args.output}")
+    operation_count = sum(len(folder["item"]) for folder in collection["item"])
+    print(f"Exported {operation_count} operations to {args.output}")
     return 0
 
 

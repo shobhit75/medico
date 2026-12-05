@@ -24,7 +24,7 @@ def test_collection_groups_routes_and_converts_path_parameters():
     }
     collection = build_collection(schema)
     assert collection["info"]["version"] == "0.8.0"
-    assert collection["x-medi-core-operation-count"] == 2
+    assert sum(len(folder["item"]) for folder in collection["item"]) == 2
     patients = next(folder for folder in collection["item"] if folder["name"] == "Patients")
     request = patients["item"][0]["request"]
     assert request["url"]["raw"] == "{{baseUrl}}/api/patients/:patient_id"
@@ -46,5 +46,5 @@ def test_collection_ignores_openapi_non_http_extensions():
         },
     }
     collection = build_collection(schema)
-    assert collection["x-medi-core-operation-count"] == 1
+    assert sum(len(folder["item"]) for folder in collection["item"]) == 1
     assert len(collection["item"]) == 1
