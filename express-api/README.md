@@ -17,7 +17,7 @@ npm install
 Copy-Item .env.example .env
 ```
 
-Set `DATABASE_URL`, `CLERK_PUBLISHABLE_KEY`, `CLERK_SECRET_KEY`, and `ADMIN_EMAIL` in the local `.env`. Use the restricted application database account for `DATABASE_URL`; do not use a PostgreSQL superuser for runtime traffic.
+Set `DATABASE_URL`, `CLERK_PUBLISHABLE_KEY`, `CLERK_SECRET_KEY`, and `ADMIN_EMAIL` in the local `.env`. Use the restricted application database account for `DATABASE_URL`; do not use a PostgreSQL superuser for runtime traffic. The root Compose file provisions that restricted role on first database initialization using `POSTGRES_APP_USER` and `POSTGRES_APP_PASSWORD`. For a database volume created before this init script was added, apply the equivalent role/grant statements as the database administrator; init scripts are not replayed against an existing data volume.
 
 Start the service:
 
@@ -25,7 +25,7 @@ Start the service:
 npm run dev
 ```
 
-The default port is `8002`.
+The default port is `8002`. In Docker Compose, the service is available only on the private Compose network; it is not published directly to the host and the frontend proxy is not yet switched to it.
 
 ## Endpoints implemented in this phase
 
@@ -61,4 +61,4 @@ npm start
 - The current FastAPI/MongoDB service remains the live application runtime.
 - PostgreSQL is the system-of-record target for the new Express service.
 - No automatic MongoDB data import or runtime cutover is performed here.
-- The patient self-service account link and Patient role are not included in this first staff-facing slice; they require a separate reviewed migration and authorization tests.
+- Migration `009_patient_account_links.sql` adds the Patient role and a historical, revocable one-to-one patient/account link table. This is schema-only: no self-service linking, portal endpoints, or patient access is enabled until identity proofing, consent, audit and patient-scope tests are implemented.
