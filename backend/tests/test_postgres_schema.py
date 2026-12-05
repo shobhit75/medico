@@ -248,7 +248,7 @@ def test_preflight_requires_relational_tables_and_source_parity_columns():
     assert report["ready"] is True, f"PostgreSQL preflight metadata: {report}"
     assert report["missing_tables"] == []
     assert report["missing_columns"] == {}
-    assert report["applied_migrations"] >= 14
+    assert report["applied_migrations"] >= 15
 
 
 
