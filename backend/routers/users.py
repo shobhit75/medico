@@ -9,6 +9,7 @@ from pymongo import ReturnDocument
 
 from lib.auth import IN_ENV, ROLES, RANK, DEFAULT_ROLE, RETIRED_ROLES, current_member, effective_role, require_role
 from lib.db import db
+from lib.notifications import notify_user
 
 router = APIRouter(prefix="/api")
 
@@ -53,4 +54,5 @@ async def set_role(user_id: str, body: RoleIn, admin: dict = Depends(require_rol
         "entity_id": user_id, "details": {"old_role": effective_role(target.get("role")), "new_role": body.role},
         "created_at": datetime.now(timezone.utc),
     })
+    await notify_user(user_id, "access", "Your staff access changed", f"Your MediCore role is now {body.role}.")
     return {"user_id": user_id, "role": body.role}
