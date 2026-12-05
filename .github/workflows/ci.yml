@@ -91,10 +91,18 @@ jobs:
         run: |
           cp .env.example .env
           docker compose config --quiet
-      - name: Build backend container
-        run: docker build --file backend/Dockerfile --tag medicore-backend:ci backend
-      - name: Build frontend container
-        run: docker build --file frontend/Dockerfile --build-arg VITE_CLERK_PUBLISHABLE_KEY= --tag medicore-frontend:ci frontend
+      - name: Start complete Compose stack and wait for health
+        run: docker compose up -d --build --wait --wait-timeout 240
+      - name: Apply relational migrations twice and verify API through frontend proxy
+        run: |
+          docker compose exec -T backend python -m postgres.migrate
+          docker compose exec -T backend python -m postgres.migrate
+          curl --fail --silent --show-error http://127.0.0.1:8080/api/health/live
+          curl --fail --silent --show-error http://127.0.0.1:8080/api/health/ready
+          docker compose exec -T postgres psql -U medicore -d medicore_relational -Atc "SELECT count(*) FROM schema_migrations" | grep -qx "2"
+      - name: Stop Compose stack
+        if: always()
+        run: docker compose down --volumes --remove-orphans
 
   e2e-smoke:
     needs: frontend
