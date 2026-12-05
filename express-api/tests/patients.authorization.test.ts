@@ -115,6 +115,28 @@ describe("Express patient resource authorization", () => {
     expect(query?.values).toEqual([patientId, doctor.id]);
   });
 
+  it("audits an out-of-caseload patient probe while returning an opaque 404", async () => {
+    const patientId = "f09c1dc2-6a8b-4f59-99a5-89f9c3ab840a";
+    await startApi(doctor, async (sql) => {
+      if (sql.includes("SELECT id::text AS id FROM patients")) {
+        return { rows: [{ id: patientId }], rowCount: 1 };
+      }
+      return { rows: [], rowCount: 0 };
+    });
+
+    const response = await fetch(`${baseUrl}/api/patients/${patientId}`);
+
+    expect(response.status).toBe(404);
+    expect(await response.json()).toEqual({ error: "patient_not_found" });
+    const audit = captured.find((entry) => entry.sql.includes("'access_denied'"));
+    expect(audit?.values[0]).toBe(doctor.id);
+    expect(audit?.values[1]).toBe(patientId);
+    expect(JSON.parse(String(audit?.values[2]))).toEqual({
+      reason: "patient_not_assigned_to_authenticated_clinician",
+      attempted_action: "read",
+    });
+  });
+
   it("repeats doctor scope in the timeline data query to close the authorization race", async () => {
     await startApi(doctor, async (sql) => {
       if (sql.includes("FROM patients") && sql.includes("SELECT id::text AS id")) {
