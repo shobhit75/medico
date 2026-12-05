@@ -7,7 +7,7 @@ Hospital, appointment and patient-care management workspace built with React, Ty
 ## Current capabilities
 
 - Clerk sign-in/sign-up and backend-verified session tokens.
-- Staff roles: administrator, doctor, nurse and front desk.
+- Runtime staff roles: administrator, doctor, nurse and front desk. The assessment PostgreSQL reference schema defines two further roles (laboratory technician and billing officer), but separate runtime experiences for those roles are not yet complete.
 - Patient registration, registry search/filtering, patient details, clinical notes and status transitions.
 - Appointment booking, check-in, consultation lifecycle, cancellation, rescheduling, clinician ownership checks, weekly availability rules and configurable slot conflict checking.
 - Patient documents stored through the configured object-storage integration and served through authenticated backend downloads.
@@ -162,25 +162,11 @@ npx playwright test --project=desktop
 
 The committed E2E smoke test starts Vite without backend/Clerk credentials and verifies that the user receives a clear setup message. Full authenticated workflows still require a test Clerk tenant, a disposable MongoDB database and seeded fictional patients; configure these separately before claiming authenticated E2E coverage. Do not treat skipped tests as passing.
 
-## Assessment coverage plan
+## 15-assessment coverage plan
 
-The assessment PDF currently available in the project conversation contains only its cover page, which identifies an advanced project, 15 mandatory practical assessments, and a working implementation/tests/documentation/demo submission standard. Its individual 15 exercise specifications are not present in that one-page file. The following is a project coverage map, **not a claim that it reproduces the assessor's exact 15 tasks**:
+The supplied assessment requirements and required phase order are mapped individually in [ASSESSMENT_TRACEABILITY.md](ASSESSMENT_TRACEABILITY.md). That document distinguishes implemented code, partial coverage and external acceptance gates. A green build does not mean all 15 assessments are accepted.
 
-1. Authentication and verified sessions
-2. Staff roles and access control
-3. Patient intake and registry
-4. Patient demographics and record updates
-5. Clinical notes and timeline
-6. Appointment booking and lifecycle
-7. Clinician availability/conflict prevention
-8. Prescriptions
-9. Laboratory orders and results
-10. Admissions, wards and bed assignment
-11. Billing, invoices and payments ledger
-12. Document storage and retrieval
-13. Notifications and AI-assisted workflows
-14. Audit trail, validation and security controls
-15. Unit/integration/E2E test coverage, CI quality gates, deployment documentation and working demonstration
+Required order: 03 → 01 → 02; 04; 07; 05 → 06; 08; 09 → 10 → 11; 12 → 13; 14 → 15.
 
 ## Production readiness checklist (not yet certified)
 

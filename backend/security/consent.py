@@ -7,6 +7,6 @@ def active_grant(record:dict|None,now:datetime|None=None)->bool:
  moment=now or datetime.now(timezone.utc)
  expiry=record.get("valid_until")
  if expiry is None: return True
- if expiry.tzinfo is None or expiry.utcoffset() is None:
-  return False
+ if expiry.tzinfo is None:
+  expiry=expiry.replace(tzinfo=timezone.utc)
  return expiry>moment

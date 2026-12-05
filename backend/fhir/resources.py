@@ -77,5 +77,5 @@ def patient_everything_bundle(patient:dict,appointments:list[dict],lab_orders:li
  stamp=now or datetime.now(timezone.utc)
  return {
   "resourceType":"Bundle","type":"collection","timestamp":_iso(stamp),"total":len(resources),
-  "entry":[{"fullUrl":f"urn:uuid:{item['id']}","resource":item} for item in resources],
+  "entry":[{"fullUrl":f"https://medicore.example/fhir/R4/{item['resourceType']}/{item['id']}","resource":item} for item in resources],
  }

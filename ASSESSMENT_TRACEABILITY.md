@@ -30,4 +30,4 @@ Reference: the assessment outline supplied on 5 December 2026. Status is based o
 7. Phase 7 — 12 → 13
 8. Phase 8 — 14 → 15
 
-Do not describe the PostgreSQL reference schema as a runtime database migration. Do not describe the browser setup-state smoke as authenticated workflow coverage. Local scaffolding does not establish legal compliance, EHR certification or clinical safety.
+The current runtime still has four staff roles; lab-technician and billing-officer experiences are not yet active. Do not describe the PostgreSQL reference schema as a runtime database migration. Do not describe the browser setup-state smoke as authenticated workflow coverage. Local scaffolding does not establish legal compliance, EHR certification or clinical safety.

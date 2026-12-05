@@ -84,7 +84,8 @@ app.include_router(clerk_router)
 app.include_router(api_router)
 for router in (
     patients_router, appointments_router, files_router, ai_router, users_router,
-    clinical_router, resources_router, operations_router, notifications_router, analytics_router, waitlist_router,\n    consents_router, fhir_router, integrations_router,
+    clinical_router, resources_router, operations_router, notifications_router, analytics_router, waitlist_router,
+    consents_router, fhir_router, integrations_router,
 ):
     app.include_router(router)
 

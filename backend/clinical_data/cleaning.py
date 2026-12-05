@@ -57,6 +57,8 @@ def clean_lab_rows(rows:Iterable[Mapping[str,Any]])->CleaningResult:
    if status=="completed":
     issues.append(CleaningIssue(number,"completed_result_missing")); continue
    accepted.append({**row,"result":None,"unit":target,"quality_status":"pending"}); continue
+  if not unit or not target:
+   issues.append(CleaningIssue(number,"missing_unit")); continue
   try:
    numeric=float(result); value=convert_value(analyte,numeric,unit,target)
   except (TypeError,ValueError) as exc:
