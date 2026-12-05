@@ -245,3 +245,6 @@ Before any MongoDB-to-PostgreSQL data cut-over, run the read-only validation scr
 ## Relational migration inventory
 
 The PostgreSQL target includes patient timeline events, user notifications and clinician weekly availability, in addition to patient, appointment, consent, clinical, billing, resource and audit tables. The checksum-verified migration runner uses numbered immutable migrations. Run the read-only MongoDB-to-PostgreSQL preflight in [docs/POSTGRES_MIGRATION_PREFLIGHT.md](docs/POSTGRES_MIGRATION_PREFLIGHT.md) before designing an ETL/cut-over. Runtime business routes remain MongoDB-backed until a separately reviewed migration is performed.
+
+
+The fifth PostgreSQL migration adds source-field parity columns for patient clinical details, prescribing instructions, lab notes, admission audit metadata, invoice metadata, consent recorder names, and clinical document metadata. See [docs/POSTGRES_FIELD_MAPPING.md](docs/POSTGRES_FIELD_MAPPING.md) before designing an ETL or cut-over.

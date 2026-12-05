@@ -34,7 +34,7 @@ def test_migrations_install_constraints_and_triggers():
             ).fetchall()
         }
         assert triggers == {"appointments_validate_transition", "appointments_record_status_history"}
-        assert conn.execute("SELECT count(*) FROM schema_migrations").fetchone()[0] >= 4
+        assert conn.execute("SELECT count(*) FROM schema_migrations").fetchone()[0] >= 5
 
 
 def test_postgres_rejects_overlapping_slots_and_invalid_transitions():
