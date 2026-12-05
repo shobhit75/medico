@@ -198,3 +198,12 @@ The assessment PDF currently available in the project conversation contains only
 ## Environment and secrets
 
 `backend/.env.example` is safe to commit. Never commit `backend/.env`, API keys, database URLs with credentials, Clerk secret keys or real patient data. Rotate any credential that was accidentally committed or shared.
+
+
+## Assessment implementation additions
+
+The PostgreSQL relational assessment schema and checksum-verified migration runner are in backend/postgres/. CI applies the schema to PostgreSQL 16. The live FastAPI business routes still use MongoDB; this is an explicit intermediate stage, not a completed application datastore migration.
+
+The deterministic clinical data cleaner is in backend/clinical_data/cleaning.py. It preserves missing results as pending, rejects missing results for completed rows, duplicate IDs and non-finite values, and only performs explicitly enumerated analyte/unit conversions. It does not infer diagnoses or replace clinician interpretation.
+
+See ASSESSMENT_TRACEABILITY.md for evidence and outstanding acceptance work across all 15 assessments.
