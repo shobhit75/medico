@@ -23,13 +23,13 @@ const patientId = "f09c1dc2-6a8b-4f59-99a5-89f9c3ab840a";
 
 let server: Server | undefined;
 let baseUrl = "";
-let calls: string[] = [];
+let calls: Array<{ sql: string; values: unknown[] }> = [];
 
 async function startApi(consentGranted: boolean) {
   calls = [];
   const database = {
-    query: async (sql: string) => {
-      calls.push(sql);
+    query: async (sql: string, values: unknown[] = []) => {
+      calls.push({ sql, values });
       if (sql.includes("FROM patients AS p")) {
         return {
           rows: [{
@@ -95,7 +95,9 @@ describe("FHIR interoperability consent gate", () => {
     const outcome = await response.json() as { resourceType: string; issue: Array<{ code: string }> };
     expect(outcome.resourceType).toBe("OperationOutcome");
     expect(outcome.issue[0]?.code).toBe("forbidden");
-    expect(calls.some((sql) => sql.includes("fhir_export_denied"))).toBe(true);
+    expect(calls.some((call) =>
+      call.sql.includes("INSERT INTO audit_events") && call.values[1] === "fhir_export_denied",
+    )).toBe(true);
   });
 
   it("returns a FHIR Patient resource only when current interoperability consent exists", async () => {
