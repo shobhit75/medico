@@ -589,6 +589,72 @@
             "type": "string"
           }
         }
+      },
+      "LabObservationInput": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "display"
+        ],
+        "properties": {
+          "code": {
+            "type": "string",
+            "maxLength": 80
+          },
+          "display": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 160
+          },
+          "value_numeric": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "value_text": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 4000
+          },
+          "unit_code": {
+            "type": "string",
+            "maxLength": 32,
+            "description": "Required when value_numeric is supplied"
+          },
+          "reference_low": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "reference_high": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "observed_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Optional offset-aware observation timestamp"
+          }
+        },
+        "oneOf": [
+          {
+            "required": [
+              "value_numeric",
+              "unit_code"
+            ]
+          },
+          {
+            "required": [
+              "value_text"
+            ]
+          }
+        ]
       }
     }
   },
@@ -1612,7 +1678,7 @@
                     "minItems": 1,
                     "maxItems": 100,
                     "items": {
-                      "$ref": "#/components/schemas/LabObservation"
+                      "$ref": "#/components/schemas/LabObservationInput"
                     }
                   },
                   "complete": {
