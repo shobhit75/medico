@@ -9,7 +9,7 @@ from typing import Literal, Optional
 from fastapi import APIRouter, Depends, File, Form, HTTPException, Response, UploadFile
 from starlette.concurrency import run_in_threadpool
 
-from lib.auth import current_member
+from lib.auth import current_member, ensure_patient_access
 from lib.db import db
 from models.files import FileRec
 from routers.patients import add_event
@@ -46,7 +46,7 @@ def _doc_text(data: bytes, content_type: str, filename: str) -> str:
         return ""
 
 
-@router.post("/patients/{patient_id}/files", response_model=FileRec, status_code=201)
+@router.post("/patients/{patient_id}/files", response_model=FileRec, response_model_exclude={"storage_path"}, status_code=201)
 async def upload_file(patient_id: str, file: UploadFile = File(...),
                       category: Literal["lab_report", "prescription", "imaging", "consent", "other"] = Form("other"),
                       member: dict = Depends(current_member)):
@@ -73,13 +73,13 @@ async def upload_file(patient_id: str, file: UploadFile = File(...),
     return record
 
 
-@router.get("/patients/{patient_id}/files", response_model=list[FileRec])
+@router.get("/patients/{patient_id}/files", response_model=list[FileRec], response_model_exclude={"storage_path"})
 async def list_files(patient_id: str, member: dict = Depends(current_member)):
     docs = await db.files.find({"patient_id": patient_id, "is_deleted": False}).sort("created_at", -1).to_list(500)
     return [FileRec(**doc) for doc in docs]
 
 
-@router.get("/files", response_model=list[FileRec])
+@router.get("/files", response_model=list[FileRec], response_model_exclude={"storage_path"})
 async def list_all_files(category: Optional[str] = None, member: dict = Depends(current_member)):
     """Repository-wide document list (patient name is denormalised on each record)."""
     query: dict = {"is_deleted": False}
