@@ -1,37 +1,40 @@
-"""Patient records: registry, intake, edits, status transitions, notes, timeline."""
-
+"""Patient records: registry, intake, edits, care status, notes and timeline."""
 import logging
+import os
 import re
-from datetime import datetime, timezone
-from typing import Optional
+import secrets
+from datetime import datetime, timedelta, timezone
+from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, HTTPException
-from pydantic import BaseModel
+from typing import Optional
 
 from lib.auth import current_member, ensure_patient_access
 from lib.db import db
 from lib.notify import email_doctor_care_update
+from models.appointments import Appointment
 from models.dashboard import DashboardData
-from models.patients import (PATIENT_STATUSES, NoteCreate, Patient, PatientCreate,
-                             PatientEvent, PatientStatusUpdate, PatientUpdate)
+from models.patients import (
+    PATIENT_STATUSES, NoteCreate, Patient, PatientCreate, PatientEvent,
+    PatientStatusUpdate, PatientUpdate,
+)
 
 router = APIRouter(prefix="/api")
 logger = logging.getLogger(__name__)
 
-# Who may do what: admins and doctors drive the care pipeline, nurses chart,
-# front desk runs intake and scheduling.
 CLINICAL_ROLES = ("admin", "doctor", "nurse")
 REVIEW_ROLES = ("admin", "doctor")
 INTAKE_ROLES = ("admin", "doctor", "front_desk")
-
 PATIENT_TRANSITIONS = {"intake": {"active"}, "active": {"discharged"}, "discharged": {"active"}}
 STATUS_LABELS = {"intake": "Intake", "active": "Active care", "discharged": "Discharged"}
 
 
 async def add_event(patient: dict, type_: str, content: str, member: dict, meta: dict | None = None) -> None:
-    event = PatientEvent(patient_id=patient["id"], patient_name=patient.get("full_name", ""),
-                         type=type_, content=content, author_id=member.get("user_id", ""),
-                         author_name=member.get("name", ""), meta=meta or {})
+    event = PatientEvent(
+        patient_id=patient["id"], patient_name=patient.get("full_name", ""),
+        type=type_, content=content, author_id=member.get("user_id", ""),
+        author_name=member.get("name", ""), meta=meta or {},
+    )
     await db.events.insert_one(event.model_dump())
 
 
@@ -39,12 +42,22 @@ async def _patient_or_404(patient_id: str, member: dict | None = None) -> dict:
     patient = await db.patients.find_one({"id": patient_id})
     if not patient:
         raise HTTPException(status_code=404, detail="Patient not found")
+    if member is not None:
+        ensure_patient_access(member, patient)
     return patient
 
 
 def _mrn() -> str:
-    import secrets
     return f"MC-{datetime.now(timezone.utc):%Y}-{secrets.token_hex(4).upper()}"
+
+
+async def _resolve_doctor(doctor_id: str) -> tuple[str, str]:
+    if not doctor_id:
+        return "", ""
+    doc_user = await db.users.find_one({"user_id": doctor_id, "role": {"$in": ["doctor", "admin"]}})
+    if not doc_user:
+        raise HTTPException(status_code=422, detail="Assigned clinician is not an active doctor")
+    return doctor_id, doc_user.get("name", "")
 
 
 @router.get("/patients", response_model=list[Patient])
@@ -55,14 +68,18 @@ async def list_patients(
     member: dict = Depends(current_member),
 ):
     query: dict = {}
+    if member["role"] == "doctor":
+        query["assigned_doctor_id"] = member["user_id"]
     if status in PATIENT_STATUSES:
         query["status"] = status
     if urgent is not None:
         query["urgent"] = urgent
-    if q:
+    if q and q.strip():
         safe = re.escape(q.strip())
-        query["$or"] = [{"full_name": {"$regex": safe, "$options": "i"}},
-                        {"mrn": {"$regex": safe, "$options": "i"}}]
+        query["$or"] = [
+            {"full_name": {"$regex": safe, "$options": "i"}},
+            {"mrn": {"$regex": safe, "$options": "i"}},
+        ]
     docs = await db.patients.find(query).sort("created_at", -1).to_list(500)
     return [Patient(**doc) for doc in docs]
 
@@ -71,16 +88,21 @@ async def list_patients(
 async def create_patient(body: PatientCreate, member: dict = Depends(current_member)):
     if member["role"] not in INTAKE_ROLES:
         raise HTTPException(status_code=403, detail="Not allowed for your role")
-    doctor_name = ""
-    if body.assigned_doctor_id:
-        doc_user = await db.users.find_one({"user_id": body.assigned_doctor_id})
-        doctor_name = (doc_user or {}).get("name", "")
-    patient = Patient(**{**body.model_dump(), "assigned_doctor_id": doctor_id}, mrn=_mrn(), created_by=member["user_id"],
-                      created_by_name=member.get("name", ""), assigned_doctor_name=doctor_name)
+    doctor_id = body.assigned_doctor_id or (member["user_id"] if member["role"] == "doctor" else "")
+    if member["role"] == "doctor" and doctor_id != member["user_id"]:
+        raise HTTPException(status_code=403, detail="Doctors may only assign patients to themselves")
+    doctor_id, doctor_name = await _resolve_doctor(doctor_id)
+    patient = Patient(
+        **{**body.model_dump(), "assigned_doctor_id": doctor_id},
+        mrn=_mrn(), created_by=member["user_id"],
+        created_by_name=member.get("name", ""), assigned_doctor_name=doctor_name,
+    )
     await db.patients.insert_one(patient.model_dump())
-    await add_event(patient.model_dump(), "status_change",
-                    f"Patient registered — intake started ({patient.mrn})", member,
-                    meta={"to_status": "intake"})
+    await add_event(
+        patient.model_dump(), "status_change",
+        f"Patient registered — intake started ({patient.mrn})",
+        member, meta={"to_status": "intake"},
+    )
     return patient
 
 
@@ -100,37 +122,47 @@ async def update_patient(patient_id: str, body: PatientUpdate, member: dict = De
     if "assigned_doctor_id" in updates:
         if member["role"] not in REVIEW_ROLES:
             raise HTTPException(status_code=403, detail="Only doctors and admins can assign patients")
-        doctor_name = ""
-        if updates["assigned_doctor_id"]:
-            doc_user = await db.users.find_one({"user_id": updates["assigned_doctor_id"]})
-            doctor_name = (doc_user or {}).get("name", "")
+        if member["role"] == "doctor" and updates["assigned_doctor_id"] != member["user_id"]:
+            raise HTTPException(status_code=403, detail="Doctors may only assign patients to themselves")
+        doctor_id, doctor_name = await _resolve_doctor(updates["assigned_doctor_id"])
+        updates["assigned_doctor_id"] = doctor_id
         updates["assigned_doctor_name"] = doctor_name
     if not updates:
         raise HTTPException(status_code=422, detail="Nothing to update")
-    updates["updated_at"] = datetime.now(timezone.utc)
+    now = datetime.now(timezone.utc)
+    updates["updated_at"] = now
     await db.patients.update_one({"id": patient_id}, {"$set": updates})
     return Patient(**{**patient, **updates})
 
 
 @router.post("/patients/{patient_id}/status", response_model=Patient)
-async def change_patient_status(patient_id: str, body: PatientStatusUpdate,
-                                member: dict = Depends(current_member)):
+async def change_patient_status(patient_id: str, body: PatientStatusUpdate, member: dict = Depends(current_member)):
     if member["role"] not in REVIEW_ROLES:
         raise HTTPException(status_code=403, detail="Only doctors and admins change care status")
-    patient = await _patient_or_404(patient_id)
+    patient = await _patient_or_404(patient_id, member)
     allowed = PATIENT_TRANSITIONS.get(patient["status"], set())
     if body.to_status not in allowed:
-        raise HTTPException(status_code=400,
-                            detail=f"Cannot move from {STATUS_LABELS[patient['status']]} to {STATUS_LABELS[body.to_status]}")
+        raise HTTPException(
+            status_code=409,
+            detail=f"Cannot move from {STATUS_LABELS[patient['status']]} to {STATUS_LABELS[body.to_status]}",
+        )
     now = datetime.now(timezone.utc)
-    await db.patients.update_one({"id": patient_id}, {"$set": {"status": body.to_status, "updated_at": now}})
+    result = await db.patients.update_one(
+        {"id": patient_id, "status": patient["status"]},
+        {"$set": {"status": body.to_status, "updated_at": now}},
+    )
+    if result.modified_count != 1:
+        raise HTTPException(status_code=409, detail="Patient status changed; refresh and retry")
     updated = {**patient, "status": body.to_status, "updated_at": now}
-    content = (f"Care status changed: {STATUS_LABELS[patient['status']]} → {STATUS_LABELS[body.to_status]}")
-    await add_event(updated, "status_change", content, member, meta={"from_status": patient["status"], "to_status": body.to_status})
+    content = f"Care status changed: {STATUS_LABELS[patient['status']]} → {STATUS_LABELS[body.to_status]}"
+    await add_event(updated, "status_change", content, member,
+                    meta={"from_status": patient["status"], "to_status": body.to_status})
     if body.to_status in ("active", "discharged") and patient.get("assigned_doctor_id"):
         doctor = await db.users.find_one({"user_id": patient["assigned_doctor_id"]})
         if doctor and doctor.get("email"):
-            await email_doctor_care_update(doctor["email"], patient, STATUS_LABELS[body.to_status], member.get("name", ""))
+            await email_doctor_care_update(
+                doctor["email"], patient, STATUS_LABELS[body.to_status], member.get("name", ""),
+            )
     return Patient(**updated)
 
 
@@ -138,36 +170,49 @@ async def change_patient_status(patient_id: str, body: PatientStatusUpdate,
 async def add_note(patient_id: str, body: NoteCreate, member: dict = Depends(current_member)):
     if member["role"] not in CLINICAL_ROLES:
         raise HTTPException(status_code=403, detail="Only clinical staff can add clinical notes")
-    patient = await _patient_or_404(patient_id)
+    patient = await _patient_or_404(patient_id, member)
     await db.patients.update_one({"id": patient_id}, {"$set": {"updated_at": datetime.now(timezone.utc)}})
-    event = PatientEvent(patient_id=patient_id, patient_name=patient.get("full_name", ""), type="note",
-                         content=body.content.strip(), author_id=member["user_id"], author_name=member.get("name", ""))
+    event = PatientEvent(
+        patient_id=patient_id, patient_name=patient.get("full_name", ""), type="note",
+        content=body.content.strip(), author_id=member["user_id"], author_name=member.get("name", ""),
+    )
     await db.events.insert_one(event.model_dump())
     return event
 
 
 @router.get("/patients/{patient_id}/events", response_model=list[PatientEvent])
 async def list_events(patient_id: str, member: dict = Depends(current_member)):
-    await _patient_or_404(patient_id)
+    await _patient_or_404(patient_id, member)
     docs = await db.events.find({"patient_id": patient_id}).sort("created_at", -1).to_list(500)
     return [PatientEvent(**doc) for doc in docs]
 
 
 @router.get("/dashboard", response_model=DashboardData)
 async def dashboard(member: dict = Depends(current_member)):
-    today_start = datetime.now(timezone.utc).replace(hour=0, minute=0, second=0, microsecond=0)
-    today_end = today_start.replace(hour=23, minute=59, second=59, microsecond=999999)
-    appts = await db.appointments.find(
-        {"scheduled_at": {"$gte": today_start, "$lte": today_end}, "status": {"$ne": "cancelled"}}
-    ).sort("scheduled_at", 1).to_list(100)
+    zone = ZoneInfo(os.getenv("APP_TZ", "Asia/Kolkata"))
+    local_start = datetime.now(zone).replace(hour=0, minute=0, second=0, microsecond=0)
+    today_start = local_start.astimezone(timezone.utc)
+    today_end = (local_start + timedelta(days=1)).astimezone(timezone.utc)
+    appt_query: dict = {
+        "scheduled_at": {"$gte": today_start, "$lt": today_end},
+        "status": {"$ne": "cancelled"},
+    }
     patient_scope = {"assigned_doctor_id": member["user_id"]} if member["role"] == "doctor" else {}
-    counts = {s: await db.patients.count_documents({**patient_scope, "status": s}) for s in PATIENT_STATUSES}
-    counts["appointments_today"] = len(appts)
-    event_query = {}
     if member["role"] == "doctor":
-        ids = await db.patients.distinct("id", patient_scope)
-        event_query["patient_id"] = {"$in": ids}
+        appt_query["doctor_id"] = member["user_id"]
+    appts = await db.appointments.find(appt_query).sort("scheduled_at", 1).to_list(100)
+    counts = {
+        status: await db.patients.count_documents({**patient_scope, "status": status})
+        for status in PATIENT_STATUSES
+    }
+    counts["appointments_today"] = len(appts)
+    event_query: dict = {}
+    if member["role"] == "doctor":
+        patient_ids = await db.patients.distinct("id", patient_scope)
+        event_query["patient_id"] = {"$in": patient_ids}
     events = await db.events.find(event_query).sort("created_at", -1).limit(12).to_list(12)
-    return DashboardData(counts=counts,
-                         today_appointments=[Appointment(**a) for a in appts],
-                         recent_events=[PatientEvent(**e) for e in events])
+    return DashboardData(
+        counts=counts,
+        today_appointments=[Appointment(**appt) for appt in appts],
+        recent_events=[PatientEvent(**event) for event in events],
+    )
