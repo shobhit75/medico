@@ -28,6 +28,7 @@ from routers.clinical import router as clinical_router
 from routers.files import router as files_router
 from routers.patients import router as patients_router
 from routers.resources import router as resources_router
+from routers.operations import router as operations_router
 from routers.users import router as users_router
 
 
@@ -53,7 +54,7 @@ app = FastAPI(
 )
 api_router = APIRouter(prefix="/api")
 for router in (
-    patients_router, appointments_router, files_router, ai_router, users_router, clinical_router, resources_router,
+    patients_router, appointments_router, files_router, ai_router, users_router, clinical_router, resources_router, operations_router,
 ):
     api_router.include_router(router)
 
