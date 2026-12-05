@@ -552,3 +552,61 @@ async def test_doctor_cannot_enumerate_or_download_unassigned_patient_files(api)
     # The object store lookup is only reached after patient-scope authorization.
     record = await db.files.find_one({"id": file_id})
     assert record is not None and record["is_deleted"] is False
+
+
+@pytest.mark.asyncio(loop_scope="module")
+async def test_authorized_file_download_is_audited_and_denied_download_is_not(api, monkeypatch):
+    http, set_member = api
+    doctor_a = f"doctor-{uuid.uuid4()}"
+    doctor_b = f"doctor-{uuid.uuid4()}"
+    await seed_doctor(doctor_a)
+    await seed_doctor(doctor_b)
+    patient = await create_patient(http, set_member, doctor_a)
+    file_id = str(uuid.uuid4())
+    await db.files.insert_one({
+        "id": file_id,
+        "patient_id": patient["id"],
+        "patient_name": patient["full_name"],
+        "category": "imaging",
+        "storage_path": "synthetic/stub-object.pdf",
+        "original_filename": "synthetic-imaging.pdf",
+        "content_type": "application/pdf",
+        "size": 27,
+        "is_deleted": False,
+        "uploaded_by": doctor_a,
+        "uploaded_by_name": "Synthetic uploader",
+        "created_at": datetime.now(timezone.utc),
+    })
+
+    from routers import files as files_router
+    monkeypatch.setattr(
+        files_router,
+        "get_object",
+        lambda _path: (b"%PDF-synthetic-document", "application/pdf"),
+    )
+
+    set_member("doctor", doctor_a)
+    authorized = await http.get(f"/api/files/{file_id}/download")
+    assert authorized.status_code == 200, authorized.text
+    assert authorized.content == b"%PDF-synthetic-document"
+    assert authorized.headers["x-content-type-options"] == "nosniff"
+
+    success_audit = await db.audit_logs.find_one({
+        "actor_id": doctor_a, "action": "download", "entity": "file", "entity_id": file_id,
+    })
+    assert success_audit is not None
+    assert success_audit["details"] == {
+        "patient_id": patient["id"],
+        "category": "imaging",
+        "size": 27,
+        "content_type": "application/pdf",
+    }
+
+    set_member("doctor", doctor_b)
+    denied = await http.get(f"/api/files/{file_id}/download")
+    assert denied.status_code == 404
+    assert denied.json()["detail"] == "File not found"
+    denied_audit = await db.audit_logs.find_one({
+        "actor_id": doctor_b, "action": "download", "entity": "file", "entity_id": file_id,
+    })
+    assert denied_audit is None

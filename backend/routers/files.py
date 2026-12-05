@@ -187,6 +187,21 @@ async def download_file(file_id: str, member: dict = Depends(current_member)):
         raise
     data, content_type = await run_in_threadpool(get_object, rec["storage_path"])
     safe_name = re.sub(r"[^A-Za-z0-9._ -]", "_", Path(rec["original_filename"]).name) or "document"
+    await db.audit_logs.insert_one({
+        "actor_id": member.get("user_id", ""),
+        "actor_name": member.get("name", ""),
+        "actor_role": member.get("role", ""),
+        "action": "download",
+        "entity": "file",
+        "entity_id": file_id,
+        "details": {
+            "patient_id": rec["patient_id"],
+            "category": rec.get("category", "other"),
+            "size": rec.get("size", len(data)),
+            "content_type": rec.get("content_type", content_type),
+        },
+        "created_at": datetime.now(timezone.utc),
+    })
     return Response(
         content=data, media_type=rec.get("content_type", content_type),
         headers={"Content-Disposition": f'attachment; filename="{safe_name}"', "X-Content-Type-Options": "nosniff"},
