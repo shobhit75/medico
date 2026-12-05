@@ -46,3 +46,40 @@ jobs:
       - run: npm run typecheck
       - run: npm run lint
       - run: npm run build
+
+  e2e-smoke:
+    needs: frontend
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+      - name: Install frontend dependencies
+        working-directory: frontend
+        run: npm ci
+      - name: Start Vite
+        working-directory: frontend
+        run: |
+          nohup npm run dev -- --host 127.0.0.1 --port 3000 > /tmp/medicore-vite.log 2>&1 &
+          for i in {1..60}; do
+            if curl -fsS http://127.0.0.1:3000/ >/dev/null; then exit 0; fi
+            sleep 1
+          done
+          cat /tmp/medicore-vite.log
+          exit 1
+      - name: Install Playwright and Chromium
+        working-directory: tests
+        run: |
+          npm install
+          npx playwright install --with-deps chromium
+      - name: Run desktop browser smoke test
+        working-directory: tests
+        run: npx playwright test --project=desktop
+      - name: Upload browser test results
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: medicore-e2e-smoke-results
+          path: tests/test-results/
+          if-no-files-found: ignore
