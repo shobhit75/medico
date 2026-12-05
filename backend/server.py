@@ -28,7 +28,8 @@ from routers.clinical import router as clinical_router
 from routers.files import router as files_router
 from routers.patients import router as patients_router
 from routers.resources import router as resources_router
-from routers.operations import router as operations_router\nfrom routers.notifications import router as notifications_router
+from routers.operations import router as operations_router
+from routers.notifications import router as notifications_router
 from routers.users import router as users_router
 
 
