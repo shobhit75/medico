@@ -257,3 +257,5 @@ The PostgreSQL target now includes the relational encounter entity; the current 
 ## Disposable MongoDB workflow integration tests
 
 Backend CI starts an isolated MongoDB 7 service and uses the dedicated `medicore_ci` database. ASGI tests inject synthetic staff identities at the `current_member` dependency boundary and exercise real FastAPI routes against MongoDB for patient assignment/IDOR, appointment lifecycle, wait-list booking, consent-gated FHIR export, billing lookup and concurrent invoice payments. The database is dropped before and after the suite. This tests application workflows and MongoDB persistence; it does not test the live Clerk token exchange or external provider delivery.
+
+API contract artifacts are generated from the running FastAPI OpenAPI schema. See [docs/API_EXAMPLES.md](docs/API_EXAMPLES.md), [docs/MONGODB_TO_POSTGRES_FIELD_MAP.md](docs/MONGODB_TO_POSTGRES_FIELD_MAP.md), and the CI-generated versioned Postman collection artifact for the current API surface.

@@ -10,10 +10,9 @@ Patient, appointment, invoice, admission, lab-order, prescription, file, event, 
 
 ## Collection mapping
 
-| `encounters` | `encounters` | The current MongoDB runtime has no dedicated encounters collection. Do not manufacture encounters or treat each appointment as an encounter. Create encounter rows only from verified clinical workflow evidence after the owner approves the definition and mapping. |
-
 | MongoDB collection | PostgreSQL table(s) | Mapping / transformation |
 |---|---|---|
+| `encounters` (no direct source collection) | `encounters` | Do not manufacture encounters or treat each appointment as an encounter. Create encounter rows only from verified clinical workflow evidence after the owner approves the definition and mapping; otherwise leave the target table empty during the initial cut-over. |
 | `users` | `app_users`, `roles`, `user_roles`, `clinicians` | `user_id` → `external_subject`; display name/email/active → `app_users`; role string → `user_roles.role_code`; doctor/admin clinical accounts get `clinicians` rows. |
 | `patients` | `patients` | `dob` → `date_of_birth`; `assigned_doctor_id` resolves to `assigned_clinician`; clinical attributes, contact fields, urgency and recorder names are preserved by migration 005. |
 | `appointments` | `appointments`, `appointment_status_history` | `scheduled_at` → `starts_at`; staff IDs resolve to UUIDs; statuses/reason/creator map directly. `ends_at` is required in PostgreSQL but not stored in the present MongoDB model. The owner must approve a duration derivation policy (e.g. clinician slot duration/default) before ETL. Historical status history must be reconstructed only from reliable audit/timeline evidence; do not invent it. |
