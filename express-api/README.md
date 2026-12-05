@@ -69,6 +69,11 @@ The default port is `8002`. In Docker Compose, the service is available only on 
 - `POST /api/invoices/:invoiceId/issue`
 - `POST /api/invoices/:invoiceId/payments`
 - `POST /api/invoices/:invoiceId/void`
+- `GET /api/patients/:patientId/consents`
+- `POST /api/patients/:patientId/consents`
+- `POST /api/patients/:patientId/consents/:scope/revoke`
+- `GET /fhir/R4/Patient/:patientId`
+- `GET /fhir/R4/Patient/:patientId/$everything`
 - `GET /api/encounters`
 - `GET /api/encounters/:encounterId`
 - `PATCH /api/encounters/:encounterId/summary`
