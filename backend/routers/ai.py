@@ -154,5 +154,9 @@ async def ai_stream(patient_id: str, body: AiStreamRequest, member: dict = Depen
 async def ai_messages(patient_id: str, member: dict = Depends(current_member)):
     if member["role"] not in AI_ROLES:
         raise HTTPException(status_code=403, detail="AI assistance is reserved for clinical staff")
-    patient = await db.patients.find_one({"id": patient_id})\n    if not patient:\n        raise HTTPException(status_code=404, detail="Patient not found")\n    ensure_patient_access(member, patient)\n    docs = await db.ai_messages.find({"patient_id": patient_id}).sort("created_at", 1).to_list(200)
+    patient = await db.patients.find_one({"id": patient_id})
+    if not patient:
+        raise HTTPException(status_code=404, detail="Patient not found")
+    ensure_patient_access(member, patient)
+    docs = await db.ai_messages.find({"patient_id": patient_id}).sort("created_at", 1).to_list(200)
     return [AiMessage(**doc) for doc in docs]
