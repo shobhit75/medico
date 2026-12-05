@@ -207,3 +207,16 @@ The PostgreSQL relational assessment schema and checksum-verified migration runn
 The deterministic clinical data cleaner is in backend/clinical_data/cleaning.py. It preserves missing results as pending, rejects missing results for completed rows, duplicate IDs and non-finite values, and only performs explicitly enumerated analyte/unit conversions. It does not infer diagnoses or replace clinician interpretation.
 
 See ASSESSMENT_TRACEABILITY.md for evidence and outstanding acceptance work across all 15 assessments.
+
+
+## Operational analytics and wait-list API
+
+The assessment analytics endpoint is GET /api/analytics/operations. It returns aggregate appointment utilization, recorded check-in-to-consultation wait time, consultation duration, lab turnaround time and bed occupancy. Waiting-time and consultation-duration samples are only available for transitions recorded after timestamp capture was added; older appointments are not backfilled.
+
+The GET/POST /api/waitlist and POST /api/waitlist/{id}/status endpoints provide a controlled waiting/contacted/booked/cancelled queue. A booking transition must reference an appointment for the same patient and (when assigned) clinician.
+
+## Local Docker development
+
+Copy .env.example to .env, set POSTGRES_PASSWORD, and run docker compose up --build. The web client is served at http://localhost:8080. Apply the relational reference migration with docker compose run --rm backend python -m postgres.migrate. PostgreSQL remains a reference/assessment schema; MongoDB remains the current runtime store.
+
+Compose is for local development only. Do not expose it directly to the public internet. TLS ingress, managed secrets, encrypted backup/restore and operational monitoring are still deployment responsibilities.

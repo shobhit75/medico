@@ -8,17 +8,17 @@ Reference: the assessment outline supplied on 5 December 2026. Status is based o
 | 02 | REST APIs, validation and audit hooks | FastAPI routers, Pydantic validation, role dependencies, audit entries | Substantial/partial: add endpoint-level negative authorization and audit completeness tests. |
 | 03 | PostgreSQL relations, constraints, transactions and migrations | backend/postgres/migrations/001_core.sql and checksum-verified runner | Partial: schema is installable and CI-verified; live business routes still use MongoDB, with no production cut-over. |
 | 04 | Least privilege, consent, record-level authorization and IDOR | Clerk-verified sessions, doctor-assigned-patient scope and 404 masking | Partial: explicit consent lifecycle and IDOR test suite remain. |
-| 05 | Python cleaning, units, missing values and benchmarks | backend/clinical_data/cleaning.py and deterministic tests | Partial: explicit conversions and quality metrics exist; real source data and assessor benchmark fixture remain. |
-| 06 | FastAPI utilization, waiting-time and lab-turnaround analytics | existing report summary and resource counts | Partial: timestamped wait-time/turnaround metrics need implementation and acceptance tests. |
+| 05 | Python cleaning, units, missing values and benchmarks | backend/clinical_data/cleaning.py and deterministic tests | Partial: explicit conversions and deterministic quality metrics exist; real source data and assessor benchmark fixture remain. |
+| 06 | FastAPI utilization, waiting-time and lab-turnaround analytics | GET /api/analytics/operations; appointment transition timestamps; lab completed_at | Partial: aggregate metrics exist; authenticated API and historical-data acceptance tests remain. |
 | 07 | Scheduling, time zones, waiting lists and transitions | timezone-aware input, clinician schedules and slot checks | Partial: wait-list queue and end-to-end transition tests remain. |
 | 08 | FHIR and email/SMS sandbox integrations | server-side email templates | Not complete: FHIR mappings, consent-gated export and SMS/email sandbox adapters remain. |
-| 09 | Docker isolation, persistence and health checks | not yet present in this commit | Not complete. |
-| 10 | Protected branches and reviewed schema changes | not yet present in this commit | Partial: branch protection must be enabled and verified by repository owner. |
+| 09 | Docker isolation, persistence and health checks | backend/frontend Dockerfiles, Compose services, named Mongo/Postgres volumes and health probes | Development topology present; host-level isolation and runtime verification remain. |
+| 10 | Protected branches and reviewed schema changes | CODEOWNERS and PR template for clinical/schema changes | Partial: owner must enable and verify branch-protection/ruleset settings in GitHub. |
 | 11 | Scanning, migrations, staging and controlled release | CI quality gates; PostgreSQL migration runner | Partial: security scanners and real staging/release approval remain. |
 | 12 | Negative, privacy and concurrency tests | model/helper tests and setup-state Playwright smoke | Partial: isolated API tests for authorization, IDOR, consent and race conditions remain. |
 | 13 | API docs and examples | FastAPI-generated OpenAPI/Swagger | Partial: examples for each assessment endpoint remain. |
-| 14 | HTTPS, backups, monitoring and secure deployment | liveness/readiness endpoints | Not production-ready: TLS, encrypted recovery drills, observability and host hardening remain. |
-| 15 | Incident simulation, RCA and regression prevention | audit records and CI checks | Not complete: exercise, evidence, root-cause analysis and regression artefacts remain. |
+| 14 | HTTPS, backups, monitoring and secure deployment | liveness/readiness endpoints, local Docker topology and deployment recovery runbook | Not production-ready: TLS, encrypted recovery drills, observability and host hardening remain. |
+| 15 | Incident simulation, RCA and regression prevention | incident exercise scenario and evidence/RCA worksheet | Not complete until the exercise is run, evidence is captured and regression tests are committed. |
 
 ## Required build order
 1. Phase 1 — 03 → 01 → 02

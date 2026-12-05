@@ -41,11 +41,13 @@ jobs:
       - name: Apply PostgreSQL assessment migrations
         env:
           DATABASE_URL: postgresql://medicore:medicore-ci-password@127.0.0.1:5432/medicore_relational
-        run: python -m postgres.migrate
+        run: |
+          python -m postgres.migrate
+          python -m postgres.migrate
       - run: python -m compileall -q .
       - name: Verify application imports and required API routes
         run: |
-          python -c 'import server; schema=server.app.openapi(); required={"/healthz","/api/notifications","/api/reports/summary","/api/audit-logs","/api/prescriptions","/api/lab-orders","/api/admissions","/api/invoices","/api/departments","/api/wards","/api/beds","/api/doctor-availability"}; missing=required-set(schema.get("paths",{})); assert not missing, "Missing API routes: {}".format(sorted(missing)); print("API route smoke test passed: {} paths registered".format(len(schema.get("paths",{}))))'
+          python -c 'import server; schema=server.app.openapi(); required={"/healthz","/api/notifications","/api/reports/summary","/api/analytics/operations","/api/audit-logs","/api/prescriptions","/api/lab-orders","/api/admissions","/api/invoices","/api/departments","/api/wards","/api/beds","/api/doctor-availability"}; missing=required-set(schema.get("paths",{})); assert not missing, "Missing API routes: {}".format(sorted(missing)); print("API route smoke test passed: {} paths registered".format(len(schema.get("paths",{}))))'
       - run: pytest -n 0
 
   frontend:

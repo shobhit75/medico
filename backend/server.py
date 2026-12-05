@@ -30,6 +30,8 @@ from routers.patients import router as patients_router
 from routers.resources import router as resources_router
 from routers.operations import router as operations_router
 from routers.notifications import router as notifications_router
+from routers.analytics import router as analytics_router
+from routers.waitlist import router as waitlist_router
 from routers.users import router as users_router
 
 
@@ -79,7 +81,7 @@ app.include_router(clerk_router)
 app.include_router(api_router)
 for router in (
     patients_router, appointments_router, files_router, ai_router, users_router,
-    clinical_router, resources_router, operations_router, notifications_router,
+    clinical_router, resources_router, operations_router, notifications_router, analytics_router, waitlist_router,
 ):
     app.include_router(router)
 

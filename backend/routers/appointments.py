@@ -197,9 +197,19 @@ async def change_appointment_status(
             status_code=409,
             detail=f"Cannot move from {APPT_LABELS.get(appt['status'], appt['status'])} to {APPT_LABELS[body.to_status]}",
         )
+    now = datetime.now(timezone.utc)
+    timestamp_fields = {
+        "checked_in": "checked_in_at",
+        "in_consultation": "consultation_started_at",
+        "completed": "completed_at",
+    }
+    updates = {"status": body.to_status, "updated_at": now}
+    timestamp_field = timestamp_fields.get(body.to_status)
+    if timestamp_field:
+        updates[f"timestamps.{timestamp_field}"] = now
     updated_doc = await db.appointments.find_one_and_update(
         {"id": appt_id, "status": appt["status"]},
-        {"$set": {"status": body.to_status}},
+        {"$set": updates},
         return_document=ReturnDocument.AFTER,
     )
     if updated_doc is None:
