@@ -16,6 +16,20 @@ export default defineConfig({
       { find: "recharts-upstream", replacement: path.resolve(root, "./node_modules/recharts") },
     ],
   },
+  build: {
+    rolldownOptions: {
+      output: {
+        strictExecutionOrder: true,
+        codeSplitting: {
+          groups: [
+            { name: "clerk-vendor", test: /node_modules[\\/]@clerk[\\/]/, priority: 30, maxSize: 260_000, entriesAware: true },
+            { name: "react-vendor", test: /node_modules[\\/](react|react-dom|scheduler)[\\/]/, priority: 20, maxSize: 220_000, entriesAware: true },
+            { name: "vendor", test: /node_modules[\\/]/, priority: 10, maxSize: 260_000, entriesAware: true },
+          ],
+        },
+      },
+    },
+  },
   server: {
     port: 3000,
     proxy: { "/api": { target: "http://localhost:8001", changeOrigin: true } },
