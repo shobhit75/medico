@@ -1,4 +1,4 @@
-from datetime import datetime, timezone
+from datetime import datetime, timedelta, timezone
 
 import pytest
 from fastapi import HTTPException
@@ -39,7 +39,7 @@ def test_appointment_requires_future_timezone_aware_timestamp():
         AppointmentCreate(patient_id="p1", scheduled_at=datetime(2020, 1, 1, tzinfo=timezone.utc))
     appointment = AppointmentCreate(
         patient_id="p1",
-        scheduled_at=datetime.now(timezone.utc).replace(microsecond=0) + __import__("datetime").timedelta(days=1),
+        scheduled_at=datetime.now(timezone.utc).replace(microsecond=0) + timedelta(days=1),
         reason="  Review  ",
     )
     assert appointment.reason == "Review"
