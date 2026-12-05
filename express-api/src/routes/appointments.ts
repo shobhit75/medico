@@ -475,6 +475,25 @@ export function createAppointmentsRouter(database: Pool): Router {
     const endsAt = new Date(startsAt.getTime() + slotMinutes * 60_000);
     try {
       const appointment = await inTransaction(database, async (client) => {
+        const lockedPatientResult = await client.query<PatientRow>(
+          `
+            SELECT id::text AS id, full_name, status,
+                   assigned_clinician::text AS assigned_clinician
+            FROM patients
+            WHERE id = $1::uuid
+            ${doctorScoped(member) ? "AND assigned_clinician = $2::uuid" : ""}
+            FOR UPDATE
+          `,
+          doctorScoped(member) ? [patient.id, member.id] : [patient.id],
+        );
+        const lockedPatient = lockedPatientResult.rows[0];
+        if (!lockedPatient) {
+          throw Object.assign(new Error("Patient not found"), { statusCode: 404 });
+        }
+        if (lockedPatient.status === "discharged") {
+          throw Object.assign(new Error("Patient is discharged"), { statusCode: 409 });
+        }
+
         const inserted = await client.query<{ id: string } & QueryResultRow>(
           `
             INSERT INTO appointments
@@ -484,7 +503,7 @@ export function createAppointmentsRouter(database: Pool): Router {
             RETURNING id::text AS id
           `,
           [
-            patient.id,
+            lockedPatient.id,
             clinician?.id ?? null,
             startsAt,
             endsAt,
@@ -511,12 +530,12 @@ export function createAppointmentsRouter(database: Pool): Router {
         await insertTimelineEvent(
           client,
           member,
-          patient.id,
+          lockedPatient.id,
           `Appointment scheduled for ${startsAt.toISOString()}`,
           { appointment_id: appointmentId },
         );
         await insertAudit(client, member, "schedule", appointmentId, {
-          patient_id: patient.id,
+          patient_id: lockedPatient.id,
           clinician_id: clinician?.id ?? null,
           starts_at: startsAt.toISOString(),
           ends_at: endsAt.toISOString(),
@@ -529,7 +548,7 @@ export function createAppointmentsRouter(database: Pool): Router {
               VALUES ($1::uuid, 'appointment', 'Appointment scheduled',
                 'A new consultation was added to your schedule.', $2)
             `,
-            [clinician.id, `/patients/${patient.id}`],
+            [clinician.id, `/patients/${lockedPatient.id}`],
           );
         }
 
@@ -545,6 +564,17 @@ export function createAppointmentsRouter(database: Pool): Router {
       if (isExclusionViolation(error)) {
         response.status(409).json({ error: "clinician_already_booked_for_interval" });
         return;
+      }
+      if (typeof error === "object" && error !== null && "statusCode" in error) {
+        const statusCode = Number((error as { statusCode: number }).statusCode);
+        if (statusCode === 404) {
+          response.status(404).json({ error: "patient_not_found" });
+          return;
+        }
+        if (statusCode === 409) {
+          response.status(409).json({ error: "cannot_schedule_discharged_patient" });
+          return;
+        }
       }
       throw error;
     }
