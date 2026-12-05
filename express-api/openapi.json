@@ -22,6 +22,10 @@
     {
       "name": "Appointments",
       "description": "Clinician scheduling and appointment lifecycle"
+    },
+    {
+      "name": "Waitlist",
+      "description": "Clinician appointment wait-list and booking transitions"
     }
   ],
   "components": {
@@ -274,6 +278,125 @@
             "items": {
               "type": "object"
             }
+          }
+        }
+      },
+      "WaitlistCreate": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "patient_id",
+          "requested_from",
+          "requested_until"
+        ],
+        "properties": {
+          "patient_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "doctor_id": {
+            "type": "string"
+          },
+          "requested_from": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Must include Z or an explicit UTC offset"
+          },
+          "requested_until": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Must be on or after requested_from and in the future"
+          },
+          "priority": {
+            "type": "string",
+            "enum": [
+              "routine",
+              "urgent"
+            ],
+            "default": "routine"
+          },
+          "notes": {
+            "type": "string",
+            "maxLength": 1000
+          }
+        }
+      },
+      "WaitlistEntry": {
+        "type": "object",
+        "required": [
+          "id",
+          "patient_id",
+          "patient_name",
+          "requested_from",
+          "requested_until",
+          "priority",
+          "status"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "patient_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "patient_name": {
+            "type": "string"
+          },
+          "doctor_id": {
+            "type": "string"
+          },
+          "doctor_name": {
+            "type": "string"
+          },
+          "requested_from": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "requested_until": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "priority": {
+            "type": "string",
+            "enum": [
+              "routine",
+              "urgent"
+            ]
+          },
+          "priority_rank": {
+            "type": "integer"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "waiting",
+              "contacted",
+              "booked",
+              "cancelled"
+            ]
+          },
+          "appointment_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "notes": {
+            "type": "string"
+          },
+          "created_by": {
+            "type": "string"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time"
           }
         }
       }
@@ -820,6 +943,166 @@
           },
           "422": {
             "description": "Invalid payload"
+          }
+        }
+      }
+    },
+    "/api/waitlist": {
+      "get": {
+        "tags": [
+          "Waitlist"
+        ],
+        "summary": "List wait-list entries visible to authenticated staff",
+        "parameters": [
+          {
+            "name": "status",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "waiting",
+                "contacted",
+                "booked",
+                "cancelled"
+              ]
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 500
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Wait-list entries",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/WaitlistEntry"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Role not permitted"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Waitlist"
+        ],
+        "summary": "Create a patient wait-list entry",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WaitlistCreate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Wait-list entry created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WaitlistEntry"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Role or patient assignment not permitted"
+          },
+          "404": {
+            "description": "Patient not found"
+          },
+          "409": {
+            "description": "Patient is discharged"
+          },
+          "422": {
+            "description": "Invalid payload or clinician"
+          }
+        }
+      }
+    },
+    "/api/waitlist/{entryId}/status": {
+      "post": {
+        "tags": [
+          "Waitlist"
+        ],
+        "summary": "Apply a valid wait-list transition; booking must reference a scheduled appointment for the same patient",
+        "parameters": [
+          {
+            "name": "entryId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "to_status"
+                ],
+                "properties": {
+                  "to_status": {
+                    "type": "string",
+                    "enum": [
+                      "waiting",
+                      "contacted",
+                      "booked",
+                      "cancelled"
+                    ]
+                  },
+                  "appointment_id": {
+                    "type": "string",
+                    "format": "uuid",
+                    "description": "Required only when to_status is booked"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Wait-list entry updated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WaitlistEntry"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Role not permitted"
+          },
+          "404": {
+            "description": "Entry not found"
+          },
+          "409": {
+            "description": "Invalid transition or appointment reference"
           }
         }
       }
