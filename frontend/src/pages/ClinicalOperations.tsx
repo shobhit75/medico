@@ -186,31 +186,66 @@ function DiagnosticsPanel({ patients }: { patients: Patient[] }) {
   );
 }
 
+type WardOption = { id: string; name: string; department_name: string; active: boolean };
+type BedOption = { id: string; ward_id: string; code: string; category: string; active: boolean };
+
 function AdmissionsPanel({ patients, role }: { patients: Patient[]; role: string }) {
   const qc = useQueryClient();
   const [patientId, setPatientId] = useState("");
   const [ward, setWard] = useState("");
+  const [wardId, setWardId] = useState("");
   const [bed, setBed] = useState("");
   const [diagnosis, setDiagnosis] = useState("");
   const [notes, setNotes] = useState("");
+  const { data: wards } = useQuery({ queryKey: ["wards"], queryFn: () => apiGet<WardOption[]>("/wards"), retry: false });
+  const { data: beds } = useQuery({
+    queryKey: ["beds", wardId],
+    queryFn: () => apiGet<BedOption[]>(`/beds?ward_id=${encodeURIComponent(wardId)}`),
+    enabled: !!wardId,
+    retry: false,
+  });
   const { data, isLoading, isError } = useQuery({ queryKey: ["admissions"], queryFn: () => apiGet<Admission[]>("/admissions"), retry: false });
   const create = useMutation({
     mutationFn: () => apiPost<Admission>("/admissions", { patient_id: patientId, ward, bed, diagnosis, notes }),
-    onSuccess: () => { toast.success("Patient admitted"); setPatientId(""); setWard(""); setBed(""); setDiagnosis(""); setNotes(""); qc.invalidateQueries({ queryKey: ["admissions"] }); qc.invalidateQueries({ queryKey: ["patients"] }); },
+    onSuccess: () => {
+      toast.success("Patient admitted");
+      setPatientId(""); setWard(""); setWardId(""); setBed(""); setDiagnosis(""); setNotes("");
+      qc.invalidateQueries({ queryKey: ["admissions"] }); qc.invalidateQueries({ queryKey: ["patients"] });
+    },
     onError: (err) => toast.error(err instanceof Error ? err.message : "Admission failed"),
   });
   const discharge = useMutation({
     mutationFn: (id: string) => apiPost<Admission>(`/admissions/${id}/discharge`),
-    onSuccess: () => { toast.success("Patient discharged"); qc.invalidateQueries({ queryKey: ["admissions"] }); qc.invalidateQueries({ queryKey: ["patients"] }); },
+    onSuccess: () => {
+      toast.success("Patient discharged");
+      qc.invalidateQueries({ queryKey: ["admissions"] }); qc.invalidateQueries({ queryKey: ["patients"] });
+    },
     onError: (err) => toast.error(err instanceof Error ? err.message : "Discharge failed"),
   });
+  const directoryConfigured = !!wards?.length;
   return (
     <div className="space-y-4">
-      <Card><CardHeader><CardTitle>Admit patient</CardTitle><CardDescription>Ward and bed availability are checked before admission.</CardDescription></CardHeader>
+      <Card><CardHeader><CardTitle>Admit patient</CardTitle><CardDescription>When the hospital ward and bed directory is configured, only registered active beds can be assigned.</CardDescription></CardHeader>
         <CardContent><form className="grid gap-3 md:grid-cols-2" onSubmit={(e) => { e.preventDefault(); create.mutate(); }}>
           <PatientPicker patients={patients.filter((p) => p.status !== "discharged")} value={patientId} onChange={setPatientId} />
-          <label className={fieldLabel}>Ward *<input required className={field} value={ward} onChange={(e) => setWard(e.target.value)} /></label>
-          <label className={fieldLabel}>Bed *<input required className={field} value={bed} onChange={(e) => setBed(e.target.value)} /></label>
+          {directoryConfigured ? <>
+            <label className={fieldLabel}>Ward *
+              <select required className={field} value={wardId} onChange={(e) => {
+                const selected = wards?.find((item) => item.id === e.target.value);
+                setWardId(e.target.value); setWard(selected?.name ?? ""); setBed("");
+              }}>
+                <option value="">Select active ward</option>{wards?.map((item) => <option key={item.id} value={item.id}>{item.name}{item.department_name ? ` · ${item.department_name}` : ""}</option>)}
+              </select>
+            </label>
+            <label className={fieldLabel}>Bed *
+              <select required className={field} value={bed} disabled={!wardId || !beds?.length} onChange={(e) => setBed(e.target.value)}>
+                <option value="">Select registered bed</option>{beds?.map((item) => <option key={item.id} value={item.code}>{item.code} · {item.category}</option>)}
+              </select>
+            </label>
+          </> : <>
+            <label className={fieldLabel}>Ward *<input required className={field} value={ward} onChange={(e) => setWard(e.target.value)} /></label>
+            <label className={fieldLabel}>Bed *<input required className={field} value={bed} onChange={(e) => setBed(e.target.value)} /></label>
+          </>}
           <label className={fieldLabel}>Admission diagnosis *<input required className={field} value={diagnosis} onChange={(e) => setDiagnosis(e.target.value)} /></label>
           <label className={`${fieldLabel} md:col-span-2`}>Notes<textarea className="min-h-16 rounded-md border bg-background p-3 text-sm" value={notes} onChange={(e) => setNotes(e.target.value)} /></label>
           <div className="md:col-span-2"><Button type="submit" disabled={!patientId || !ward || !bed || !diagnosis || create.isPending}>Admit patient</Button></div>
