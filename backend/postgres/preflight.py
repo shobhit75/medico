@@ -24,6 +24,29 @@ ADMISSION_STATUSES = {"admitted", "discharged"}
 INVOICE_STATUSES = {"draft", "issued", "part_paid", "paid", "void"}
 CONSENT_SCOPES = {"treatment", "records", "interoperability", "analytics", "notifications"}
 
+
+REQUIRED_COLUMNS = {
+    "app_users": {"id", "external_subject", "display_name", "email", "active"},
+    "patients": {"id", "mrn", "full_name", "date_of_birth", "sex", "phone", "email", "address", "blood_group", "allergies", "chronic_conditions", "primary_diagnosis", "urgent", "assigned_clinician", "assigned_clinician_name", "created_by", "created_by_name"},
+    "appointments": {"id", "patient_id", "clinician_id", "starts_at", "ends_at", "status", "reason", "created_by_name"},
+    "appointment_waitlist": {"id", "patient_id", "clinician_id", "requested_from", "requested_until", "priority", "status", "appointment_id", "created_by"},
+    "doctor_availability": {"id", "clinician_id", "weekday", "start_time", "end_time", "slot_minutes", "active"},
+    "patient_events": {"id", "patient_id", "event_type", "content", "author_id", "author_name", "meta", "created_at"},
+    "user_notifications": {"id", "user_id", "kind", "title", "message", "link", "created_at", "read_at"},
+    "prescriptions": {"id", "patient_id", "prescriber_id", "prescriber_name", "diagnosis", "status", "issued_at", "updated_at"},
+    "prescription_items": {"id", "prescription_id", "medication_name", "strength", "dose", "route", "frequency", "duration_days", "quantity", "refills", "instructions"},
+    "lab_orders": {"id", "patient_id", "ordered_by", "ordered_by_name", "test_name", "specimen", "priority", "status", "notes", "created_at", "completed_at"},
+    "admissions": {"id", "patient_id", "bed_id", "diagnosis", "notes", "status", "admitted_by", "discharged_by", "ward_label", "bed_label"},
+    "invoices": {"id", "patient_id", "currency", "total_minor", "paid_minor", "status", "due_date", "notes", "created_by", "created_by_name"},
+    "payments": {"id", "invoice_id", "amount_minor", "method", "provider_reference", "received_by", "received_by_name", "received_at"},
+    "patient_consents": {"id", "patient_id", "purpose", "granted", "source", "reference_code", "recorded_by", "recorded_by_name", "valid_from", "valid_until", "revoked_at"},
+    "clinical_documents": {"id", "patient_id", "storage_key", "media_type", "category", "original_filename", "byte_size", "uploaded_by", "uploaded_by_name", "is_deleted"},
+    "departments": {"id", "code", "name", "description", "active"},
+    "wards": {"id", "department_id", "code", "name", "description", "active"},
+    "beds": {"id", "ward_id", "code", "category", "active"},
+    "audit_events": {"id", "actor_id", "actor_name", "actor_role", "action", "entity_type", "entity_id", "details", "occurred_at"},
+}
+
 REQUIRED_TABLES = {
     "app_users", "roles", "user_roles", "departments", "clinicians", "patients",
     "patient_consents", "appointments", "appointment_status_history",
@@ -296,6 +319,16 @@ def _target_schema_report(database_url: str) -> dict[str, Any]:
                 "WHERE table_schema='public' AND table_type='BASE TABLE'"
             ).fetchall()
         }
+        column_map: dict[str, set[str]] = {}
+        for table_name, column_name in conn.execute(
+            "SELECT table_name, column_name FROM information_schema.columns WHERE table_schema='public'"
+        ).fetchall():
+            column_map.setdefault(table_name, set()).add(column_name)
+        missing_columns = {
+            table: sorted(columns - column_map.get(table, set()))
+            for table, columns in REQUIRED_COLUMNS.items()
+            if columns - column_map.get(table, set())
+        }
         migration_table_exists = "schema_migrations" in existing
         migration_count = (
             conn.execute("SELECT count(*) FROM schema_migrations").fetchone()[0]
@@ -305,8 +338,9 @@ def _target_schema_report(database_url: str) -> dict[str, Any]:
     return {
         "required_tables": len(REQUIRED_TABLES),
         "missing_tables": missing,
+        "missing_columns": missing_columns,
         "applied_migrations": migration_count,
-        "ready": not missing and migration_count >= 7,
+        "ready": not missing and not missing_columns and migration_count >= 7,
     }
 
 

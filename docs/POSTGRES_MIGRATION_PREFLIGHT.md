@@ -34,3 +34,5 @@ The preflight includes MongoDB `events`, `doctor_availability`, `notifications` 
 The target schema uses four numbered PostgreSQL migrations. CI tests the appointment overlap/state rules, invoice and foreign-key integrity, plus the workflow-event, notification and clinician-availability tables. The availability constraint is also tested against zero-length slot values and invalid time windows.
 
 The schema now preserves the main source-only fields in numbered migration 005. Field-by-field mapping and the transformations that require assessor/owner approval are listed in [docs/POSTGRES_FIELD_MAPPING.md](docs/POSTGRES_FIELD_MAPPING.md).
+
+The target schema report compares required source-parity columns across core tables, not only table names. A successful target check requires all mapped fields and all seven migrations to be present. It returns only schema metadata (missing table/column names) and does not read patient data.

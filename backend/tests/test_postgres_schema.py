@@ -4,6 +4,7 @@ import uuid
 from datetime import datetime, timedelta, timezone
 
 import psycopg
+from postgres.preflight import _target_schema_report
 import pytest
 from psycopg.errors import CheckViolation, ExclusionViolation, ForeignKeyViolation
 
@@ -240,3 +241,11 @@ def test_postgres_preserves_department_ward_description_and_bed_category():
                 conn.execute("DELETE FROM beds WHERE id=%s", (bed_id,))
                 conn.execute("DELETE FROM wards WHERE id=%s", (ward_id,))
                 conn.execute("DELETE FROM departments WHERE id=%s", (department_id,))
+
+
+def test_preflight_requires_relational_tables_and_source_parity_columns():
+    report = _target_schema_report(DATABASE_URL)
+    assert report["ready"] is True
+    assert report["missing_tables"] == []
+    assert report["missing_columns"] == {}
+    assert report["applied_migrations"] >= 7
