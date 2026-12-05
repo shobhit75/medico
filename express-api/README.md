@@ -1,0 +1,64 @@
+# MediCore Express API
+
+This is the new Express business-API service being introduced alongside the existing FastAPI/MongoDB runtime. It is deliberately not wired into the current frontend proxy yet; the existing `/api` path continues to use FastAPI until the Express endpoints pass integration and regression tests.
+
+## Requirements
+
+- Node.js 22 or later
+- PostgreSQL with the MediCore migrations applied
+- Clerk publishable and secret keys for authenticated routes
+
+## Local setup
+
+From this directory:
+
+```powershell
+npm install
+Copy-Item .env.example .env
+```
+
+Set `DATABASE_URL`, `CLERK_PUBLISHABLE_KEY`, `CLERK_SECRET_KEY`, and `ADMIN_EMAIL` in the local `.env`. Use the restricted application database account for `DATABASE_URL`; do not use a PostgreSQL superuser for runtime traffic.
+
+Start the service:
+
+```powershell
+npm run dev
+```
+
+The default port is `8002`.
+
+## Endpoints implemented in this phase
+
+- `GET /health/live`
+- `GET /health/ready`
+- `GET /api/patients`
+- `POST /api/patients`
+- `GET /api/patients/:patientId`
+- `PATCH /api/patients/:patientId`
+- `POST /api/patients/:patientId/status`
+- `POST /api/patients/:patientId/notes`
+- `GET /api/patients/:patientId/events`
+
+Protected routes require a Clerk session bearer token. The service resolves Clerk's external subject to `app_users.id` and loads assigned PostgreSQL roles. First-login provisioning follows the existing default-role policy: verified addresses in `ADMIN_EMAIL` receive `admin`; other new accounts receive the least-privilege `front_desk` role. Existing role assignments are not overwritten.
+
+## Data integrity and authorization
+
+Patient registration writes the patient, initial timeline event, and audit event in one PostgreSQL transaction. Status transitions lock the patient row and write their timeline/audit records in the same transaction. Patient notes also use a transaction. Doctor list/detail/update operations are restricted to patients assigned to the authenticated clinician. Role and resource checks are enforced by the API, not by the UI.
+
+The API returns the existing snake_case patient contract so the current React components can be migrated without changing field names.
+
+## Commands
+
+```powershell
+npm run typecheck
+npm test
+npm run build
+npm start
+```
+
+## Current migration boundary
+
+- The current FastAPI/MongoDB service remains the live application runtime.
+- PostgreSQL is the system-of-record target for the new Express service.
+- No automatic MongoDB data import or runtime cutover is performed here.
+- The patient self-service account link and Patient role are not included in this first staff-facing slice; they require a separate reviewed migration and authorization tests.
