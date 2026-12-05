@@ -12,16 +12,41 @@ permissions:
 jobs:
   express-api:
     runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_DB: medicore_express_ci
+          POSTGRES_USER: medicore
+          POSTGRES_PASSWORD: medicore-ci-password
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U medicore -d medicore_express_ci"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      DATABASE_URL: postgresql://medicore:medicore-ci-password@127.0.0.1:5432/medicore_express_ci
+      APP_TZ: Asia/Kolkata
     defaults:
       run:
         working-directory: express-api
     steps:
       - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.12"
       - uses: actions/setup-node@v7
         with:
           node-version: "24"
       - name: Install Express API dependencies
         run: npm install --no-audit --no-fund
+      - name: Install PostgreSQL migration runner
+        run: python -m pip install "psycopg[binary]>=3.2,<4"
+      - name: Apply the full PostgreSQL schema
+        working-directory: backend
+        run: python -m postgres.migrate
       - name: Audit Express API dependencies
         run: npm audit --audit-level=moderate
       - run: npm run typecheck
