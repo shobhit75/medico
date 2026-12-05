@@ -11,6 +11,7 @@ from typing import Optional
 
 from lib.auth import current_member, ensure_patient_access
 from lib.db import db
+from lib.notifications import notify_user
 from lib.notify import email_doctor_care_update
 from models.appointments import Appointment
 from models.dashboard import DashboardData
@@ -36,6 +37,13 @@ async def add_event(patient: dict, type_: str, content: str, member: dict, meta:
         author_name=member.get("name", ""), meta=meta or {},
     )
     await db.events.insert_one(event.model_dump())
+    doctor_id = patient.get("assigned_doctor_id", "")
+    if doctor_id and doctor_id != member.get("user_id"):
+        await notify_user(
+            doctor_id, "patient_update", "Patient record updated",
+            f"A {type_.replace('_', ' ')} entry was added to an assigned patient record.",
+            f"/patients/{patient['id']}",
+        )
 
 
 async def _patient_or_404(patient_id: str, member: dict | None = None) -> dict:
