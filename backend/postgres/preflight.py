@@ -133,7 +133,7 @@ def validate_snapshot(snapshot: Mapping[str, Iterable[Mapping[str, Any]]]) -> di
 
     for collection, status_values, entity_name in (
         ("lab_orders", LAB_STATUSES, "lab_order"),
-        ("waitlist", WAITLIST_STATUSES, "waitlist"),
+        ("appointment_waitlist", WAITLIST_STATUSES, "waitlist"),
         ("admissions", ADMISSION_STATUSES, "admission"),
         ("invoices", INVOICE_STATUSES, "invoice"),
     ):
@@ -216,7 +216,7 @@ def run_preflight(mongo_url: str, database_name: str, database_url: str) -> dict
         "patients": {"id": 1, "mrn": 1, "dob": 1, "sex": 1, "status": 1, "assigned_doctor_id": 1},
         "appointments": {"id": 1, "patient_id": 1, "doctor_id": 1, "scheduled_at": 1, "status": 1},
         "lab_orders": {"patient_id": 1, "status": 1},
-        "waitlist": {"patient_id": 1, "status": 1, "appointment_id": 1},
+        "appointment_waitlist": {"patient_id": 1, "status": 1, "appointment_id": 1},
         "admissions": {"patient_id": 1, "status": 1},
         "invoices": {"patient_id": 1, "status": 1, "currency": 1, "total_minor": 1, "amount_paid_minor": 1},
         "prescriptions": {"patient_id": 1, "prescriber_id": 1},

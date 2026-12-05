@@ -14,7 +14,7 @@ def test_preflight_accepts_consistent_synthetic_relational_dataset():
             "scheduled_at":datetime.now(timezone.utc),"status":"scheduled"
         }],
         "lab_orders": [{"patient_id":"p-1","status":"ordered"}],
-        "waitlist": [{"patient_id":"p-1","status":"waiting"}],
+        "appointment_waitlist": [{"patient_id":"p-1","status":"waiting"}],
         "admissions": [{"patient_id":"p-1","status":"admitted"}],
         "invoices": [{"patient_id":"p-1","status":"issued","currency":"INR","total_minor":1000,"amount_paid_minor":0}],
         "prescriptions": [{"patient_id":"p-1","prescriber_id":"doctor-1"}],
@@ -38,7 +38,7 @@ def test_preflight_reports_reference_and_data_quality_issues_without_ids():
             "scheduled_at":"not-a-date","status":"unexpected"
         }],
         "lab_orders": [{"patient_id":"missing-patient","status":"bogus"}],
-        "waitlist": [{"patient_id":"p-1","status":"booked","appointment_id":"missing-appointment"}],
+        "appointment_waitlist": [{"patient_id":"p-1","status":"booked","appointment_id":"missing-appointment"}],
         "admissions": [{"patient_id":"missing-patient","status":"admitted"}],
         "invoices": [{"patient_id":"missing-patient","status":"issued","currency":"XXX","total_minor":10,"amount_paid_minor":11}],
         "prescriptions": [{"patient_id":"missing-patient","prescriber_id":"missing-doctor"}],
