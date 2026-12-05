@@ -36,3 +36,5 @@ The target schema uses four numbered PostgreSQL migrations. CI tests the appoint
 The schema now preserves the main source-only fields in numbered migration 005. Field-by-field mapping and the transformations that require assessor/owner approval are listed in [docs/POSTGRES_FIELD_MAPPING.md](docs/POSTGRES_FIELD_MAPPING.md).
 
 The target schema report compares required source-parity columns across core tables, not only table names. A successful target check requires all mapped fields and all seven migrations to be present. It returns only schema metadata (missing table/column names) and does not read patient data.
+
+The source preflight validates nested invoice lines and payment totals, prescription item fields, lab order names, consent source/expiry, document metadata, schedule windows and admission-to-bed references. It also reports known transformations (including appointment end-time derivation and generated ward codes) separately from hard data blockers. A report with zero violations still requires owner sign-off on every listed transformation before ETL.

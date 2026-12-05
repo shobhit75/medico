@@ -87,13 +87,40 @@ def _issue(issues: Counter[str], code: str) -> None:
     issues[code] += 1
 
 
+def _valid_time(value: Any) -> bool:
+    if not isinstance(value, str):
+        return False
+    try:
+        datetime.strptime(value, "%H:%M")
+        return True
+    except ValueError:
+        return False
+
+
+def _as_aware_datetime(value: Any) -> datetime | None:
+    if isinstance(value, datetime):
+        parsed = value
+    elif isinstance(value, str):
+        try:
+            parsed = datetime.fromisoformat(value.replace("Z", "+00:00"))
+        except ValueError:
+            return None
+    else:
+        return None
+    if parsed.tzinfo is None or parsed.utcoffset() is None:
+        return None
+    return parsed
+
+
 def validate_snapshot(snapshot: Mapping[str, Iterable[Mapping[str, Any]]]) -> dict[str, Any]:
-    """Validate projected collection cursors and return aggregate-only results."""
+    """Validate projected source collections and return only aggregate issues."""
     issues: Counter[str] = Counter()
+    transformations: Counter[str] = Counter()
     row_counts: dict[str, int] = {}
 
     user_ids: set[str] = set()
     doctor_ids: set[str] = set()
+    clinician_ids: set[str] = set()
     row_counts["users"] = 0
     for user in snapshot.get("users", ()):
         row_counts["users"] += 1
@@ -105,8 +132,11 @@ def validate_snapshot(snapshot: Mapping[str, Iterable[Mapping[str, Any]]]) -> di
         user_ids.add(uid)
         if role not in VALID_ROLES:
             _issue(issues, "user_invalid_role")
-        if role in {"doctor", "admin"}:
+        if role == "doctor":
             doctor_ids.add(uid)
+            clinician_ids.add(uid)
+        elif role == "admin":
+            clinician_ids.add(uid)
 
     department_ids: set[str] = set()
     department_codes: Counter[str] = Counter()
@@ -123,6 +153,8 @@ def validate_snapshot(snapshot: Mapping[str, Iterable[Mapping[str, Any]]]) -> di
             _issue(issues, "department_missing_code")
         else:
             department_codes[code] += 1
+        if not str(department.get("name") or "").strip():
+            _issue(issues, "department_missing_name")
     for count in department_codes.values():
         if count > 1:
             _issue(issues, "department_duplicate_code")
@@ -136,9 +168,14 @@ def validate_snapshot(snapshot: Mapping[str, Iterable[Mapping[str, Any]]]) -> di
             _issue(issues, "ward_missing_id")
         else:
             ward_ids.add(ward_id)
+        if not str(ward.get("name") or "").strip():
+            _issue(issues, "ward_missing_name")
         department_id = str(ward.get("department_id") or "").strip()
         if department_id and department_id not in department_ids:
             _issue(issues, "ward_unknown_department")
+        # The current Mongo Ward model has no code; ETL must generate a stable unique one.
+        if not str(ward.get("code") or "").strip():
+            transformations["ward_code_generated"] += 1
 
     bed_ids: set[str] = set()
     row_counts["beds"] = 0
@@ -152,6 +189,8 @@ def validate_snapshot(snapshot: Mapping[str, Iterable[Mapping[str, Any]]]) -> di
             bed_ids.add(bed_id)
         if str(bed.get("ward_id") or "") not in ward_ids:
             _issue(issues, "bed_unknown_ward")
+        if not str(bed.get("code") or "").strip():
+            _issue(issues, "bed_missing_code")
         if bed.get("category", "general") not in valid_bed_categories:
             _issue(issues, "bed_invalid_category")
 
@@ -179,8 +218,11 @@ def validate_snapshot(snapshot: Mapping[str, Iterable[Mapping[str, Any]]]) -> di
         if patient.get("status", "intake") not in PATIENT_STATUSES:
             _issue(issues, "patient_invalid_status")
         assigned = str(patient.get("assigned_doctor_id") or "").strip()
-        if assigned and assigned not in doctor_ids:
+        if assigned and assigned not in clinician_ids:
             _issue(issues, "patient_unknown_assigned_doctor")
+        created_by = str(patient.get("created_by") or "").strip()
+        if created_by and created_by not in user_ids:
+            _issue(issues, "patient_unknown_creator")
     for count in mrns.values():
         if count > 1:
             _issue(issues, "patient_duplicate_mrn")
@@ -195,46 +237,120 @@ def validate_snapshot(snapshot: Mapping[str, Iterable[Mapping[str, Any]]]) -> di
         if str(appt.get("patient_id") or "") not in patient_ids:
             _issue(issues, "appointment_unknown_patient")
         doctor_id = str(appt.get("doctor_id") or "").strip()
-        if doctor_id and doctor_id not in doctor_ids:
+        if doctor_id and doctor_id not in clinician_ids:
             _issue(issues, "appointment_unknown_clinician")
         if appt.get("status") not in APPOINTMENT_STATUSES:
             _issue(issues, "appointment_invalid_status")
-        if not _valid_datetime(appt.get("scheduled_at")):
+        starts_at = _as_aware_datetime(appt.get("scheduled_at"))
+        if starts_at is None:
             _issue(issues, "appointment_invalid_scheduled_at")
+        ends_at = _as_aware_datetime(appt.get("ends_at"))
+        if ends_at is None:
+            transformations["appointment_end_time_requires_approved_rule"] += 1
+        elif starts_at is None or ends_at <= starts_at:
+            _issue(issues, "appointment_invalid_end_time")
+        created_by = str(appt.get("created_by") or "").strip()
+        if created_by and created_by not in user_ids:
+            _issue(issues, "appointment_unknown_creator")
 
-    for collection, status_values, entity_name in (
-        ("lab_orders", LAB_STATUSES, "lab_order"),
-        ("appointment_waitlist", WAITLIST_STATUSES, "waitlist"),
-        ("admissions", ADMISSION_STATUSES, "admission"),
-        ("invoices", INVOICE_STATUSES, "invoice"),
-    ):
-        row_counts[collection] = 0
-        for record in snapshot.get(collection, ()):
-            row_counts[collection] += 1
-            if str(record.get("patient_id") or "") not in patient_ids:
-                _issue(issues, f"{entity_name}_unknown_patient")
-            if record.get("status") not in status_values:
-                _issue(issues, f"{entity_name}_invalid_status")
-            if collection == "waitlist" and record.get("status") == "booked":
-                if str(record.get("appointment_id") or "") not in appointment_ids:
-                    _issue(issues, "waitlist_booked_appointment_missing")
-            if collection == "admissions":
-                bed_id = str(record.get("bed_id") or "").strip()
-                if not bed_id:
-                    _issue(issues, "admission_missing_bed_mapping")
-                elif bed_id not in bed_ids:
-                    _issue(issues, "admission_unknown_bed")
-                ward_id = str(record.get("ward_id") or "").strip()
-                if ward_id and ward_id not in ward_ids:
-                    _issue(issues, "admission_unknown_ward")
-            if collection == "invoices":
-                currency = record.get("currency")
-                total = record.get("total_minor")
-                paid = record.get("amount_paid_minor", 0)
-                if currency not in {"INR", "USD", "EUR", "GBP"}:
-                    _issue(issues, "invoice_invalid_currency")
-                if not isinstance(total, int) or not isinstance(paid, int) or total < 0 or paid < 0 or paid > total:
-                    _issue(issues, "invoice_invalid_minor_unit_amounts")
+    row_counts["lab_orders"] = 0
+    for order in snapshot.get("lab_orders", ()):
+        row_counts["lab_orders"] += 1
+        if str(order.get("patient_id") or "") not in patient_ids:
+            _issue(issues, "lab_order_unknown_patient")
+        if order.get("status") not in LAB_STATUSES:
+            _issue(issues, "lab_order_invalid_status")
+        ordered_by = str(order.get("ordered_by") or "").strip()
+        if ordered_by and ordered_by not in clinician_ids:
+            _issue(issues, "lab_order_unknown_clinician")
+        if not str(order.get("test_name") or "").strip():
+            _issue(issues, "lab_order_missing_test_name")
+        if order.get("result_summary"):
+            transformations["free_text_lab_summary_to_text_observation"] += 1
+
+    row_counts["appointment_waitlist"] = 0
+    for entry in snapshot.get("appointment_waitlist", ()):
+        row_counts["appointment_waitlist"] += 1
+        if str(entry.get("patient_id") or "") not in patient_ids:
+            _issue(issues, "waitlist_unknown_patient")
+        if entry.get("status") not in WAITLIST_STATUSES:
+            _issue(issues, "waitlist_invalid_status")
+        doctor_id = str(entry.get("doctor_id") or "").strip()
+        if doctor_id and doctor_id not in clinician_ids:
+            _issue(issues, "waitlist_unknown_clinician")
+        requested_from = _as_aware_datetime(entry.get("requested_from"))
+        requested_until = _as_aware_datetime(entry.get("requested_until"))
+        if requested_from is None or requested_until is None or requested_until < requested_from:
+            _issue(issues, "waitlist_invalid_time_window")
+        if entry.get("priority", "routine") not in {"routine", "urgent"}:
+            _issue(issues, "waitlist_invalid_priority")
+        if entry.get("status") == "booked" and str(entry.get("appointment_id") or "") not in appointment_ids:
+            _issue(issues, "waitlist_booked_appointment_missing")
+        created_by = str(entry.get("created_by") or "").strip()
+        if created_by and created_by not in user_ids:
+            _issue(issues, "waitlist_unknown_creator")
+
+    row_counts["admissions"] = 0
+    for admission in snapshot.get("admissions", ()):
+        row_counts["admissions"] += 1
+        if str(admission.get("patient_id") or "") not in patient_ids:
+            _issue(issues, "admission_unknown_patient")
+        if admission.get("status") not in ADMISSION_STATUSES:
+            _issue(issues, "admission_invalid_status")
+        bed_id = str(admission.get("bed_id") or "").strip()
+        if not bed_id:
+            _issue(issues, "admission_missing_bed_mapping")
+        elif bed_id not in bed_ids:
+            _issue(issues, "admission_unknown_bed")
+        ward_id = str(admission.get("ward_id") or "").strip()
+        if ward_id and ward_id not in ward_ids:
+            _issue(issues, "admission_unknown_ward")
+        for actor_field in ("admitted_by", "discharged_by"):
+            actor = str(admission.get(actor_field) or "").strip()
+            if actor and actor not in user_ids:
+                _issue(issues, f"admission_unknown_{actor_field}")
+
+    row_counts["invoices"] = 0
+    for invoice in snapshot.get("invoices", ()):
+        row_counts["invoices"] += 1
+        if str(invoice.get("patient_id") or "") not in patient_ids:
+            _issue(issues, "invoice_unknown_patient")
+        if invoice.get("status") not in INVOICE_STATUSES:
+            _issue(issues, "invoice_invalid_status")
+        if invoice.get("currency") not in {"INR", "USD", "EUR", "GBP"}:
+            _issue(issues, "invoice_invalid_currency")
+        total = invoice.get("total_minor")
+        paid = invoice.get("amount_paid_minor", 0)
+        if not isinstance(total, int) or not isinstance(paid, int) or total < 0 or paid < 0 or paid > total:
+            _issue(issues, "invoice_invalid_minor_unit_amounts")
+        lines = invoice.get("lines") or []
+        line_total = 0
+        if not lines:
+            _issue(issues, "invoice_missing_lines")
+        for line in lines:
+            quantity, unit_price = line.get("quantity"), line.get("unit_price_minor")
+            if not isinstance(quantity, int) or not isinstance(unit_price, int) or quantity <= 0 or unit_price < 0:
+                _issue(issues, "invoice_invalid_line")
+            else:
+                line_total += quantity * unit_price
+        if isinstance(total, int) and lines and line_total != total:
+            _issue(issues, "invoice_line_total_mismatch")
+        payments = invoice.get("payments") or []
+        payment_total = 0
+        for payment in payments:
+            amount = payment.get("amount_minor")
+            method = payment.get("method")
+            if not isinstance(amount, int) or amount <= 0:
+                _issue(issues, "invoice_invalid_payment")
+            else:
+                payment_total += amount
+            if method not in {"cash", "card_terminal", "upi", "bank_transfer", "insurance"}:
+                _issue(issues, "invoice_invalid_payment_method")
+        if isinstance(paid, int) and payment_total != paid:
+            _issue(issues, "invoice_payment_total_mismatch")
+        creator = str(invoice.get("created_by") or "").strip()
+        if creator and creator not in user_ids:
+            _issue(issues, "invoice_unknown_creator")
 
     row_counts["prescriptions"] = 0
     for prescription in snapshot.get("prescriptions", ()):
@@ -242,8 +358,22 @@ def validate_snapshot(snapshot: Mapping[str, Iterable[Mapping[str, Any]]]) -> di
         if str(prescription.get("patient_id") or "") not in patient_ids:
             _issue(issues, "prescription_unknown_patient")
         prescriber = str(prescription.get("prescriber_id") or "").strip()
-        if prescriber and prescriber not in doctor_ids:
+        if not prescriber or prescriber not in clinician_ids:
             _issue(issues, "prescription_unknown_prescriber")
+        if prescription.get("status") not in {"issued", "discontinued"}:
+            _issue(issues, "prescription_invalid_status")
+        items = prescription.get("items") or []
+        if not items:
+            _issue(issues, "prescription_missing_items")
+        for item in items:
+            required = ("medication_name", "dose", "route", "frequency")
+            if any(not str(item.get(field) or "").strip() for field in required):
+                _issue(issues, "prescription_item_missing_required_field")
+            duration, quantity = item.get("duration_days"), item.get("quantity")
+            if not isinstance(duration, int) or duration < 1 or duration > 365:
+                _issue(issues, "prescription_item_invalid_duration")
+            if not isinstance(quantity, int) or quantity < 1 or quantity > 10000:
+                _issue(issues, "prescription_item_invalid_quantity")
 
     row_counts["consents"] = 0
     for consent in snapshot.get("consents", ()):
@@ -252,18 +382,42 @@ def validate_snapshot(snapshot: Mapping[str, Iterable[Mapping[str, Any]]]) -> di
             _issue(issues, "consent_unknown_patient")
         if consent.get("scope") not in CONSENT_SCOPES:
             _issue(issues, "consent_invalid_scope")
+        if consent.get("source") not in {"paper", "portal", "verbal", "other"}:
+            _issue(issues, "consent_invalid_source")
+        recorded_by = str(consent.get("recorded_by") or "").strip()
+        if recorded_by and recorded_by not in user_ids:
+            _issue(issues, "consent_unknown_recorder")
+        expiry = consent.get("valid_until")
+        if expiry is not None and _as_aware_datetime(expiry) is None:
+            _issue(issues, "consent_invalid_expiry")
 
     row_counts["files"] = 0
     for file_record in snapshot.get("files", ()):
         row_counts["files"] += 1
         if str(file_record.get("patient_id") or "") not in patient_ids:
             _issue(issues, "file_unknown_patient")
+        if not str(file_record.get("storage_path") or "").strip():
+            _issue(issues, "file_missing_storage_key")
+        if not str(file_record.get("original_filename") or "").strip():
+            _issue(issues, "file_missing_original_filename")
+        if not str(file_record.get("content_type") or "").strip():
+            _issue(issues, "file_missing_media_type")
+        size = file_record.get("size")
+        if not isinstance(size, int) or size < 0:
+            _issue(issues, "file_invalid_size")
+        if file_record.get("category", "other") not in {"lab_report", "prescription", "imaging", "consent", "other"}:
+            _issue(issues, "file_invalid_category")
+        uploader = str(file_record.get("uploaded_by") or "").strip()
+        if uploader and uploader not in user_ids:
+            _issue(issues, "file_unknown_uploader")
 
     row_counts["events"] = 0
     for event in snapshot.get("events", ()):
         row_counts["events"] += 1
         if str(event.get("patient_id") or "") not in patient_ids:
             _issue(issues, "event_unknown_patient")
+        if not str(event.get("type") or "").strip() or not str(event.get("content") or "").strip():
+            _issue(issues, "event_missing_type_or_content")
         author_id = str(event.get("author_id") or "").strip()
         if author_id and author_id not in user_ids:
             _issue(issues, "event_unknown_author")
@@ -278,7 +432,7 @@ def validate_snapshot(snapshot: Mapping[str, Iterable[Mapping[str, Any]]]) -> di
             _issue(issues, "availability_invalid_weekday")
         start_time = str(schedule.get("start_time") or "")
         end_time = str(schedule.get("end_time") or "")
-        if len(start_time) != 5 or len(end_time) != 5 or start_time >= end_time:
+        if not _valid_time(start_time) or not _valid_time(end_time) or start_time >= end_time:
             _issue(issues, "availability_invalid_time_window")
         slot_minutes = schedule.get("slot_minutes", 30)
         if (
@@ -294,6 +448,8 @@ def validate_snapshot(snapshot: Mapping[str, Iterable[Mapping[str, Any]]]) -> di
         row_counts["notifications"] += 1
         if str(notification.get("user_id") or "") not in user_ids:
             _issue(issues, "notification_unknown_user")
+        if not str(notification.get("kind") or "").strip() or not str(notification.get("title") or "").strip():
+            _issue(issues, "notification_missing_required_fields")
 
     row_counts["audit_logs"] = 0
     for audit in snapshot.get("audit_logs", ()):
@@ -301,14 +457,16 @@ def validate_snapshot(snapshot: Mapping[str, Iterable[Mapping[str, Any]]]) -> di
         actor_id = str(audit.get("actor_id") or "").strip()
         if actor_id and actor_id not in user_ids:
             _issue(issues, "audit_event_unknown_actor")
+        if not str(audit.get("action") or "").strip() or not str(audit.get("entity") or "").strip():
+            _issue(issues, "audit_event_missing_action_or_entity")
 
     return {
         "source_counts": row_counts,
         "violations": dict(sorted(issues.items())),
         "violation_total": sum(issues.values()),
+        "transformation_requirements": dict(sorted(transformations.items())),
         "ready_for_review": not issues,
     }
-
 
 def _target_schema_report(database_url: str) -> dict[str, Any]:
     with psycopg.connect(database_url) as conn:
@@ -351,15 +509,15 @@ def run_preflight(mongo_url: str, database_name: str, database_url: str) -> dict
         "departments": {"id": 1, "code": 1, "name": 1, "description": 1},
         "wards": {"id": 1, "department_id": 1, "name": 1, "description": 1},
         "beds": {"id": 1, "ward_id": 1, "code": 1, "category": 1},
-        "appointments": {"id": 1, "patient_id": 1, "doctor_id": 1, "scheduled_at": 1, "status": 1},
-        "lab_orders": {"patient_id": 1, "status": 1},
-        "appointment_waitlist": {"patient_id": 1, "status": 1, "appointment_id": 1},
+        "appointments": {"id": 1, "patient_id": 1, "doctor_id": 1, "scheduled_at": 1, "ends_at": 1, "status": 1, "created_by": 1},
+        "lab_orders": {"id": 1, "patient_id": 1, "ordered_by": 1, "test_name": 1, "specimen": 1, "priority": 1, "status": 1, "notes": 1, "result_summary": 1},
+        "appointment_waitlist": {"patient_id": 1, "doctor_id": 1, "requested_from": 1, "requested_until": 1, "priority": 1, "status": 1, "appointment_id": 1, "created_by": 1},
         "admissions": {"patient_id": 1, "status": 1, "ward_id": 1, "bed_id": 1, "ward": 1, "bed": 1},
-        "invoices": {"patient_id": 1, "status": 1, "currency": 1, "total_minor": 1, "amount_paid_minor": 1},
-        "prescriptions": {"patient_id": 1, "prescriber_id": 1},
-        "consents": {"patient_id": 1, "scope": 1},
-        "files": {"patient_id": 1},
-        "events": {"patient_id": 1, "author_id": 1},
+        "invoices": {"patient_id": 1, "status": 1, "currency": 1, "total_minor": 1, "amount_paid_minor": 1, "lines": 1, "payments": 1, "created_by": 1},
+        "prescriptions": {"patient_id": 1, "prescriber_id": 1, "status": 1, "items": 1},
+        "consents": {"patient_id": 1, "scope": 1, "source": 1, "recorded_by": 1, "valid_until": 1},
+        "files": {"patient_id": 1, "storage_path": 1, "original_filename": 1, "content_type": 1, "size": 1, "category": 1, "uploaded_by": 1},
+        "events": {"patient_id": 1, "type": 1, "content": 1, "author_id": 1},
         "doctor_availability": {"doctor_id": 1, "weekday": 1, "start_time": 1, "end_time": 1, "slot_minutes": 1},
         "notifications": {"user_id": 1},
         "audit_logs": {"actor_id": 1},
