@@ -87,6 +87,8 @@ class Admission(MongoAware):
     patient_name: str
     ward: str
     bed: str
+    ward_id: str = ""
+    bed_id: str = ""
     diagnosis: str
     notes: str = ""
     status: Literal["admitted", "discharged"] = "admitted"
