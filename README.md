@@ -16,7 +16,10 @@ Hospital, appointment and patient-care management workspace built with React, Ty
 - Laboratory orders with priority, specimen, result summary and validated status transitions.
 - Inpatient admissions with active patient and bed collision checks and doctor/admin discharge.
 - Invoices with integer minor-unit amounts, issue workflow, payment recording and concurrency-safe balance updates. This is a ledger record, not a payment gateway; no card data is collected.
-- Append-only audit entries for the new prescriptions, laboratory, admissions and billing operations.
+- Append-only audit entries for patient changes, appointments, role changes, documents, prescriptions, laboratory, admissions and billing operations.
+- Per-user in-app notifications for assigned-clinician patient updates, appointments, documents and role changes.
+- Operational reports with date range filtering and CSV export, with billing totals separated by currency.
+- Lazy-loaded workspace routes to reduce the initial page bundle.
 - Liveness/readiness endpoints, Mongo indexes, typed frontend API and test scaffolding.
 
 ## Repository layout
@@ -113,6 +116,9 @@ All endpoints below are under `/api` and require a valid Clerk session unless ex
 | Diagnostics | `GET/POST /lab-orders`, `PATCH /lab-orders/{id}` | Clinical staff |
 | Admissions | `GET/POST /admissions`, discharge | Clinical staff; doctor/admin discharge |
 | Billing | `GET/POST /invoices`, issue and payments | Admin/front desk |
+| Notifications | `GET /notifications`, `POST /notifications/{id}/read`, `POST /notifications/read-all` | Authenticated, own account only |
+| Reports/audit | `GET /reports/summary`, `GET /audit-logs` | Reports role-scoped; audit admin-only |
+| Resources | `GET/POST /departments`, wards, beds, `GET/PUT/DELETE /doctor-availability` | Master data admin-only; schedule doctor/admin |
 | AI | Patient AI stream and message history | Admin/doctor/nurse; integration required |
 | Health | `GET /health/live`, `GET /health/ready` | Public operational probes |
 
@@ -174,7 +180,7 @@ The assessment PDF currently available in the project conversation contains only
 12. Document storage and retrieval
 13. Notifications and AI-assisted workflows
 14. Audit trail, validation and security controls
-15. Unit/integration/E2E tests, deployment documentation and demo
+15. Notifications, audit trail, reporting, unit/integration/E2E tests, deployment documentation and demo
 
 ## Production readiness checklist (not yet certified)
 
