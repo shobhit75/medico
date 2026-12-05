@@ -11,6 +11,7 @@ import { requireMember } from "./auth/member.js";
 import { pool } from "./db/pool.js";
 import { createPatientsRouter } from "./routes/patients.js";
 import { createAppointmentsRouter } from "./routes/appointments.js";
+import { createWaitlistRouter } from "./routes/waitlist.js";
 
 const openApiDocument = JSON.parse(
   readFileSync(new URL("../openapi.json", import.meta.url), "utf8"),
@@ -71,6 +72,7 @@ export function createApp(options: AppOptions = {}) {
   app.use("/api", options.memberMiddleware ?? requireMember(database));
   app.use("/api/patients", createPatientsRouter(database));
   app.use("/api/appointments", createAppointmentsRouter(database));
+  app.use("/api/waitlist", createWaitlistRouter(database));
 
   app.use((_request, response) => {
     response.status(404).json({ error: "not_found" });
