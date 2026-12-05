@@ -38,12 +38,16 @@ The default port is `8002`. In Docker Compose, the service is available only on 
 - `POST /api/patients/:patientId/status`
 - `POST /api/patients/:patientId/notes`
 - `GET /api/patients/:patientId/events`
+- `GET /api/appointments`
+- `POST /api/appointments`
+- `POST /api/appointments/:appointmentId/status`
+- `POST /api/appointments/:appointmentId/reschedule`
 
 Protected routes require a Clerk session bearer token. The service resolves Clerk's external subject to `app_users.id` and loads assigned PostgreSQL roles. First-login provisioning follows the existing default-role policy: verified addresses in `ADMIN_EMAIL` receive `admin`; other new accounts receive the least-privilege `front_desk` role. Existing role assignments are not overwritten.
 
 ## Data integrity and authorization
 
-Patient registration writes the patient, initial timeline event, and audit event in one PostgreSQL transaction. Status transitions lock the patient row and write their timeline/audit records in the same transaction. Patient notes also use a transaction. Doctor list/detail/update operations are restricted to patients assigned to the authenticated clinician. Role and resource checks are enforced by the API, not by the UI.
+Patient registration writes the patient, initial timeline event, and audit event in one PostgreSQL transaction. Status transitions lock the patient row and write their timeline/audit records in the same transaction. Patient notes also use a transaction. Appointment creation, status transitions, rescheduling, timeline updates and audit updates are transactional; the PostgreSQL GiST exclusion constraint rejects overlapping active clinician intervals even when concurrent requests pass application-level availability checks. Configured weekly availability is evaluated in `APP_TZ`; clinicians without rules retain the documented 30-minute default. Doctor list/detail/update operations are restricted to patients assigned to the authenticated clinician. Role and resource checks are enforced by the API, not by the UI.
 
 The API returns the existing snake_case patient contract so the current React components can be migrated without changing field names.
 
@@ -62,3 +66,4 @@ npm start
 - PostgreSQL is the system-of-record target for the new Express service.
 - No automatic MongoDB data import or runtime cutover is performed here.
 - Migration `009_patient_account_links.sql` adds the Patient role and a historical, revocable one-to-one patient/account link table. This is schema-only: no self-service linking, portal endpoints, or patient access is enabled until identity proofing, consent, audit and patient-scope tests are implemented.
+- Appointment endpoints are implemented in this service, but the other clinical domains (encounters, prescriptions, labs, admissions, billing, FHIR and document management) are not yet moved from the existing FastAPI service.
