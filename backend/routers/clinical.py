@@ -55,7 +55,10 @@ async def _event(patient: dict, member: dict, type_: str, content: str, meta: di
 async def list_prescriptions(patient_id: str | None = None, member: dict = Depends(current_member)):
     _require(member, CLINICAL)
     query = {"patient_id": patient_id} if patient_id else {}
-    if member["role"] == "doctor":\n        assigned = await db.patients.distinct("id", {"assigned_doctor_id": member["user_id"]})\n        query["patient_id"] = {"$in": assigned}\n    docs = await db.prescriptions.find(query).sort("created_at", -1).to_list(500)
+    if member["role"] == "doctor":
+        assigned = await db.patients.distinct("id", {"assigned_doctor_id": member["user_id"]})
+        query["patient_id"] = {"$in": assigned}
+    docs = await db.prescriptions.find(query).sort("created_at", -1).to_list(500)
     return [Prescription(**doc) for doc in docs]
 
 
@@ -101,7 +104,10 @@ async def list_lab_orders(patient_id: str | None = None, status: str | None = No
         query["patient_id"] = patient_id
     if status in {"ordered", "collected", "processing", "completed", "cancelled"}:
         query["status"] = status
-    if member["role"] == "doctor":\n        assigned = await db.patients.distinct("id", {"assigned_doctor_id": member["user_id"]})\n        query["patient_id"] = {"$in": assigned}\n    docs = await db.lab_orders.find(query).sort("created_at", -1).to_list(500)
+    if member["role"] == "doctor":
+        assigned = await db.patients.distinct("id", {"assigned_doctor_id": member["user_id"]})
+        query["patient_id"] = {"$in": assigned}
+    docs = await db.lab_orders.find(query).sort("created_at", -1).to_list(500)
     return [LabOrder(**doc) for doc in docs]
 
 
@@ -161,7 +167,10 @@ async def update_lab_order(order_id: str, body: LabOrderUpdate, member: dict = D
 async def list_admissions(status: str | None = "admitted", member: dict = Depends(current_member)):
     _require(member, CLINICAL)
     query = {"status": status} if status in {"admitted", "discharged"} else {}
-    if member["role"] == "doctor":\n        assigned = await db.patients.distinct("id", {"assigned_doctor_id": member["user_id"]})\n        query["patient_id"] = {"$in": assigned}\n    docs = await db.admissions.find(query).sort("admitted_at", -1).to_list(500)
+    if member["role"] == "doctor":
+        assigned = await db.patients.distinct("id", {"assigned_doctor_id": member["user_id"]})
+        query["patient_id"] = {"$in": assigned}
+    docs = await db.admissions.find(query).sort("admitted_at", -1).to_list(500)
     return [Admission(**doc) for doc in docs]
 
 
