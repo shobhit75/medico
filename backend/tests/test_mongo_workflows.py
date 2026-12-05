@@ -377,3 +377,91 @@ async def test_cancelled_appointment_releases_clinician_slot(api):
         "reservations.appointment_id": first.json()["id"],
     })
     assert remaining == 0
+
+
+@pytest.mark.asyncio(loop_scope="module")
+async def test_reschedule_moves_reservation_and_releases_original_slot(api):
+    http, set_member = api
+    doctor_id = f"doctor-{uuid.uuid4()}"
+    await seed_doctor(doctor_id)
+    first_patient = await create_patient(http, set_member, doctor_id)
+    old_slot_patient = await create_patient(http, set_member, doctor_id)
+    conflict_patient = await create_patient(http, set_member, doctor_id)
+    old_slot = (datetime.now(timezone.utc) + timedelta(days=18)).replace(
+        second=0, microsecond=0
+    )
+    new_slot = old_slot + timedelta(hours=2)
+    set_member("doctor", doctor_id)
+
+    created = await http.post("/api/appointments", json={
+        "patient_id": first_patient["id"],
+        "doctor_id": doctor_id,
+        "scheduled_at": old_slot.isoformat(),
+        "reason": "Synthetic reschedule source",
+    })
+    assert created.status_code == 201, created.text
+    appointment_id = created.json()["id"]
+
+    moved = await http.post(
+        f"/api/appointments/{appointment_id}/reschedule",
+        json={"scheduled_at": new_slot.isoformat()},
+    )
+    assert moved.status_code == 200, moved.text
+    moved_at = datetime.fromisoformat(moved.json()["scheduled_at"].replace("Z", "+00:00"))
+    assert moved_at == new_slot
+
+    locks = await db.appointment_slot_locks.find({
+        "doctor_id": doctor_id,
+        "reservations.appointment_id": appointment_id,
+    }).to_list(10)
+    reservations = [
+        item for lock in locks for item in lock["reservations"]
+        if item["appointment_id"] == appointment_id
+    ]
+    assert len(reservations) == 1
+    assert reservations[0]["start_at"] == new_slot
+
+    old_slot_booking = await http.post("/api/appointments", json={
+        "patient_id": old_slot_patient["id"],
+        "doctor_id": doctor_id,
+        "scheduled_at": old_slot.isoformat(),
+        "reason": "Synthetic replacement for released slot",
+    })
+    assert old_slot_booking.status_code == 201, old_slot_booking.text
+
+    new_slot_conflict = await http.post("/api/appointments", json={
+        "patient_id": conflict_patient["id"],
+        "doctor_id": doctor_id,
+        "scheduled_at": new_slot.isoformat(),
+        "reason": "Synthetic overlapping booking attempt",
+    })
+    assert new_slot_conflict.status_code == 409, new_slot_conflict.text
+
+
+@pytest.mark.asyncio(loop_scope="module")
+async def test_concurrent_waitlist_transitions_leave_one_compare_and_set_winner(api):
+    http, set_member = api
+    patient = await create_patient(http, set_member, "")
+    requested_from = datetime.now(timezone.utc) + timedelta(days=10)
+    requested_until = requested_from + timedelta(hours=2)
+    set_member("admin", "synthetic-admin")
+    created = await http.post("/api/waitlist", json={
+        "patient_id": patient["id"],
+        "requested_from": requested_from.isoformat(),
+        "requested_until": requested_until.isoformat(),
+        "priority": "routine",
+        "notes": "Concurrent synthetic transition",
+    })
+    assert created.status_code == 201, created.text
+    entry_id = created.json()["id"]
+
+    set_member("front_desk", f"frontdesk-{uuid.uuid4()}")
+    contacted, cancelled = await asyncio.gather(
+        http.post(f"/api/waitlist/{entry_id}/status", json={"to_status": "contacted"}),
+        http.post(f"/api/waitlist/{entry_id}/status", json={"to_status": "cancelled"}),
+    )
+    statuses = [contacted.status_code, cancelled.status_code]
+    assert statuses.count(200) == 1, [(response.status_code, response.text) for response in (contacted, cancelled)]
+    assert statuses.count(409) == 1, [(response.status_code, response.text) for response in (contacted, cancelled)]
+    persisted = await db.appointment_waitlist.find_one({"id": entry_id})
+    assert persisted["status"] in {"contacted", "cancelled"}

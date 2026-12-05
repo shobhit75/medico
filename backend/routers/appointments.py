@@ -101,8 +101,8 @@ async def _check_slot(doctor_id: str, scheduled_at: datetime, exclude_id: str | 
     query = {
         "doctor_id": doctor_id,
         "scheduled_at": {
-            "$gt": scheduled_at - timedelta(minutes=slot_minutes - 1),
-            "$lt": scheduled_at + timedelta(minutes=slot_minutes - 1),
+            "$gt": scheduled_at - timedelta(minutes=slot_minutes),
+            "$lt": scheduled_at + timedelta(minutes=slot_minutes),
         },
         "status": {"$in": ACTIVE_SLOT_STATUSES},
     }
