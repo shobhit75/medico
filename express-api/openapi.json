@@ -30,6 +30,10 @@
     {
       "name": "Clinical",
       "description": "Prescription records and diagnostic laboratory workflows"
+    },
+    {
+      "name": "Encounters",
+      "description": "Consultation encounter lifecycle and clinical summaries"
     }
   ],
   "components": {
@@ -655,6 +659,57 @@
             ]
           }
         ]
+      },
+      "Encounter": {
+        "type": "object",
+        "required": [
+          "id",
+          "patient_id",
+          "patient_name",
+          "started_at",
+          "clinical_summary"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "patient_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "patient_name": {
+            "type": "string"
+          },
+          "appointment_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "clinician_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "clinician_name": {
+            "type": "string"
+          },
+          "started_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "ended_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "clinical_summary": {
+            "type": "string"
+          }
+        }
       }
     }
   },
@@ -1705,6 +1760,165 @@
           },
           "422": {
             "description": "Invalid observation or reference range"
+          }
+        }
+      }
+    },
+    "/api/encounters": {
+      "get": {
+        "tags": [
+          "Encounters"
+        ],
+        "summary": "List consultation encounters visible to authenticated clinical staff",
+        "parameters": [
+          {
+            "name": "patient_id",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "open",
+                "closed"
+              ]
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 500
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Encounter records",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Encounter"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Clinical role required"
+          },
+          "422": {
+            "description": "Invalid patient ID"
+          }
+        }
+      }
+    },
+    "/api/encounters/{encounterId}": {
+      "get": {
+        "tags": [
+          "Encounters"
+        ],
+        "summary": "Retrieve an encounter in the authenticated clinician's scope",
+        "parameters": [
+          {
+            "name": "encounterId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Encounter record",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Encounter"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Clinical role required"
+          },
+          "404": {
+            "description": "Encounter not found"
+          }
+        }
+      }
+    },
+    "/api/encounters/{encounterId}/summary": {
+      "patch": {
+        "tags": [
+          "Encounters"
+        ],
+        "summary": "Update the clinical summary while the encounter is open",
+        "parameters": [
+          {
+            "name": "encounterId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "clinical_summary"
+                ],
+                "properties": {
+                  "clinical_summary": {
+                    "type": "string",
+                    "maxLength": 20000
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Updated encounter summary",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Encounter"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Doctor or administrator role required"
+          },
+          "404": {
+            "description": "Encounter not found"
+          },
+          "409": {
+            "description": "Encounter already completed"
+          },
+          "422": {
+            "description": "Invalid summary"
           }
         }
       }
