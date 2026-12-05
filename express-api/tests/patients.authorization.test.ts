@@ -78,6 +78,20 @@ afterEach(async () => {
 });
 
 describe("Express patient resource authorization", () => {
+  it("serves the OpenAPI contract and Swagger UI without requiring a staff token", async () => {
+    await startApi(frontDesk, async () => ({ rows: [], rowCount: 0 }));
+
+    const specResponse = await fetch(`${baseUrl}/openapi.json`);
+    expect(specResponse.status).toBe(200);
+    const spec = await specResponse.json() as { openapi?: string; paths?: Record<string, unknown> };
+    expect(spec.openapi).toBe("3.1.0");
+    expect(spec.paths?.["/api/patients"]).toBeDefined();
+    expect(spec.paths?.["/api/appointments"]).toBeDefined();
+
+    const docsResponse = await fetch(`${baseUrl}/docs/`);
+    expect(docsResponse.status).toBe(200);
+  });
+
   it("scopes doctor patient lists to the authenticated clinician UUID", async () => {
     await startApi(doctor, async () => ({ rows: [], rowCount: 0 }));
 
