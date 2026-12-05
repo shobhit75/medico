@@ -192,7 +192,7 @@ function localScheduleParts(value: Date, timeZone: string): {
 }
 
 async function resolveClinician(
-  database: Pool,
+  database: Pool | PoolClient,
   externalSubject: string,
 ): Promise<ClinicianRow | null> {
   const result = await database.query<ClinicianRow>(
@@ -213,7 +213,7 @@ async function resolveClinician(
 }
 
 async function validateClinicianSlot(
-  database: Pool,
+  database: Pool | PoolClient,
   clinicianId: string | null,
   startsAt: Date,
 ): Promise<number> {
@@ -277,7 +277,7 @@ async function selectAppointment(
   const result = await client.query<AppointmentRow>(
     `${APPOINTMENT_SELECT}
      WHERE a.id = $1::uuid ${doctorScope}
-     ${lock ? "FOR UPDATE OF a" : ""}`,
+     ${lock ? "FOR UPDATE OF a, p" : ""}`,
     values,
   );
   return result.rows[0] ?? null;
@@ -674,14 +674,14 @@ export function createAppointmentsRouter(database: Pool): Router {
         }
 
         const clinician = existing.doctor_id
-          ? await resolveClinician(database, existing.doctor_id)
+          ? await resolveClinician(client, existing.doctor_id)
           : null;
         if (existing.doctor_id && !clinician) {
           return { conflict: true as const, appointment: null };
         }
 
         const slotMinutes = await validateClinicianSlot(
-          database,
+          client,
           clinician?.id ?? null,
           startsAt,
         );
@@ -732,6 +732,15 @@ export function createAppointmentsRouter(database: Pool): Router {
     } catch (error) {
       if (isExclusionViolation(error)) {
         response.status(409).json({ error: "clinician_already_booked_for_interval" });
+        return;
+      }
+      if (
+        typeof error === "object" &&
+        error !== null &&
+        "statusCode" in error &&
+        Number((error as { statusCode: number }).statusCode) === 409
+      ) {
+        response.status(409).json({ error: "clinician_unavailable" });
         return;
       }
       throw error;
