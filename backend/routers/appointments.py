@@ -44,6 +44,8 @@ async def add_appointment_event(appt: dict, content: str, member: dict, meta: di
 
 
 async def _appt_or_404(appt_id: str, member: dict) -> dict:
+    if member.get("role") not in {"admin", "doctor", "nurse", "front_desk"}:
+        raise HTTPException(status_code=403, detail="Your role cannot access appointments")
     appt = await db.appointments.find_one({"id": appt_id})
     if not appt:
         raise HTTPException(status_code=404, detail="Appointment not found")

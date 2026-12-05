@@ -37,9 +37,9 @@ type Invoice = {
 type Tab = "prescriptions" | "diagnostics" | "admissions" | "billing";
 const ROLE_TABS: Record<Tab, string[]> = {
   prescriptions: ["admin", "doctor", "nurse"],
-  diagnostics: ["admin", "doctor", "nurse"],
+  diagnostics: ["admin", "doctor", "nurse", "lab_technician"],
   admissions: ["admin", "doctor", "nurse"],
-  billing: ["admin", "front_desk"],
+  billing: ["admin", "front_desk", "billing_officer"],
 };
 const TAB_LABEL: Record<Tab, string> = {
   prescriptions: "Prescriptions", diagnostics: "Diagnostics", admissions: "Admissions", billing: "Billing",
@@ -57,7 +57,7 @@ export default function ClinicalOperations() {
   const { data: patients } = useQuery({
     queryKey: ["patients", "operations"],
     queryFn: () => apiGet<Patient[]>("/patients"),
-    enabled: !!member,
+    enabled: !!member && ["admin", "doctor", "nurse", "front_desk"].includes(member.role),
     retry: false,
   });
 
@@ -73,15 +73,17 @@ export default function ClinicalOperations() {
         ))}
       </div>
       {activeTab === "prescriptions" && <PrescriptionsPanel patients={patients ?? []} role={member.role} />}
-      {activeTab === "diagnostics" && <DiagnosticsPanel patients={patients ?? []} />}
+      {activeTab === "diagnostics" && <DiagnosticsPanel patients={patients ?? []} canOrder={member.role !== "lab_technician"} />}
       {activeTab === "admissions" && <AdmissionsPanel patients={patients ?? []} role={member.role} />}
-      {activeTab === "billing" && <BillingPanel patients={patients ?? []} />}
+      {activeTab === "billing" && <BillingPanel />}
       <p className="text-xs text-muted-foreground">Clinical records are for authorized staff. Verify medication orders and diagnostic results before acting. Invoice payments are ledger entries only; this application does not process card or UPI transactions.</p>
     </div>
   );
 }
 
-function PatientPicker({ patients, value, onChange }: { patients: Patient[]; value: string; onChange: (v: string) => void }) {
+type PatientOption = Pick<Patient, "id" | "full_name" | "mrn">;
+
+function PatientPicker({ patients, value, onChange }: { patients: PatientOption[]; value: string; onChange: (v: string) => void }) {
   return (
     <label className={fieldLabel}>Patient *
       <select required className={field} value={value} onChange={(e) => onChange(e.target.value)}>
@@ -138,7 +140,7 @@ function PrescriptionsPanel({ patients, role }: { patients: Patient[]; role: str
   );
 }
 
-function DiagnosticsPanel({ patients }: { patients: Patient[] }) {
+function DiagnosticsPanel({ patients, canOrder }: { patients: Patient[]; canOrder: boolean }) {
   const qc = useQueryClient();
   const [patientId, setPatientId] = useState("");
   const [testName, setTestName] = useState("");
@@ -160,7 +162,7 @@ function DiagnosticsPanel({ patients }: { patients: Patient[] }) {
   const next: Record<LabOrder["status"], string | null> = { ordered: "collected", collected: "processing", processing: "completed", completed: null, cancelled: null };
   return (
     <div className="space-y-4">
-      <Card><CardHeader><CardTitle>Order diagnostic test</CardTitle><CardDescription>Record the test, specimen and urgency. Results must be entered and reviewed by qualified staff.</CardDescription></CardHeader>
+      {canOrder && <Card><CardHeader><CardTitle>Order diagnostic test</CardTitle><CardDescription>Record the test, specimen and urgency. Results must be entered and reviewed by qualified staff.</CardDescription></CardHeader>
         <CardContent><form className="grid gap-3 md:grid-cols-2" onSubmit={(e) => { e.preventDefault(); create.mutate(); }}>
           <PatientPicker patients={patients} value={patientId} onChange={setPatientId} />
           <label className={fieldLabel}>Test name *<input required className={field} value={testName} onChange={(e) => setTestName(e.target.value)} /></label>
@@ -168,7 +170,7 @@ function DiagnosticsPanel({ patients }: { patients: Patient[] }) {
           <label className={fieldLabel}>Priority<select className={field} value={priority} onChange={(e) => setPriority(e.target.value)}><option value="routine">Routine</option><option value="urgent">Urgent</option><option value="stat">STAT</option></select></label>
           <label className={`${fieldLabel} md:col-span-2`}>Clinical notes<textarea className="min-h-16 rounded-md border bg-background p-3 text-sm" value={notes} onChange={(e) => setNotes(e.target.value)} /></label>
           <div className="md:col-span-2"><Button type="submit" disabled={!patientId || !testName || create.isPending}>Create lab order</Button></div>
-        </form></CardContent></Card>
+        </form></CardContent></Card>}
       <Card><CardHeader><CardTitle>Diagnostic workflow</CardTitle><CardDescription>{isError ? "Could not load lab orders." : isLoading ? "Loading…" : `${data?.length ?? 0} order(s)`}</CardDescription></CardHeader>
         <CardContent className="space-y-3">{data?.map((order) => <div key={order.id} className="rounded-lg border p-3">
           <div className="flex flex-wrap justify-between gap-2"><div><p className="font-medium">{order.test_name} · {order.patient_name}</p><p className="text-xs text-muted-foreground">{order.specimen || "Specimen not specified"} · {order.priority.toUpperCase()} · {new Date(order.created_at).toLocaleString()}</p></div><Badge variant="outline">{order.status}</Badge></div>
@@ -261,9 +263,16 @@ function AdmissionsPanel({ patients, role }: { patients: Patient[]; role: string
   );
 }
 
-function BillingPanel({ patients }: { patients: Patient[] }) {
+function BillingPanel() {
   const qc = useQueryClient();
   const [patientId, setPatientId] = useState("");
+  const [patientSearch, setPatientSearch] = useState("");
+  const { data: patientOptions = [] } = useQuery({
+    queryKey: ["billing-patient-lookup", patientSearch],
+    queryFn: () => apiGet<PatientOption[]>(`/billing/patients?q=${encodeURIComponent(patientSearch)}`),
+    enabled: patientSearch.trim().length >= 2,
+    retry: false,
+  });
   const [description, setDescription] = useState("");
   const [quantity, setQuantity] = useState(1);
   const [unitPrice, setUnitPrice] = useState("");
@@ -289,7 +298,11 @@ function BillingPanel({ patients }: { patients: Patient[] }) {
     <div className="space-y-4">
       <Card><CardHeader><CardTitle>Create invoice</CardTitle><CardDescription>Amounts are entered in the selected currency's major unit and stored as integer minor units.</CardDescription></CardHeader>
         <CardContent><form className="grid gap-3 md:grid-cols-2" onSubmit={(e) => { e.preventDefault(); create.mutate(); }}>
-          <PatientPicker patients={patients} value={patientId} onChange={setPatientId} />
+          <label className={fieldLabel}>Find patient *<input className={field} value={patientSearch} minLength={2} maxLength={80} onChange={(e) => { setPatientSearch(e.target.value); setPatientId(""); }} placeholder="Search name or MRN" /></label>
+          <label className={fieldLabel}>Patient record<select required className={field} value={patientId} onChange={(e) => setPatientId(e.target.value)}>
+            <option value="">Choose matching patient</option>
+            {patientOptions.map((p) => <option key={p.id} value={p.id}>{p.full_name} · {p.mrn}</option>)}
+          </select></label>
           <label className={fieldLabel}>Currency<select className={field} value={currency} onChange={(e) => setCurrency(e.target.value as Invoice["currency"])}><option value="INR">INR — Indian rupee</option><option value="USD">USD — US dollar</option><option value="EUR">EUR — Euro</option><option value="GBP">GBP — Pound sterling</option></select></label>
           <label className={fieldLabel}>Line item *<input required className={field} value={description} onChange={(e) => setDescription(e.target.value)} /></label>
           <label className={fieldLabel}>Quantity *<input required type="number" min="1" max="10000" className={field} value={quantity} onChange={(e) => setQuantity(Number(e.target.value))} /></label>

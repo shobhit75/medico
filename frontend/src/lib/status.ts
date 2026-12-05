@@ -20,6 +20,8 @@ export const ROLE_LABEL: Record<StaffRole, string> = {
   doctor: "Doctor",
   nurse: "Nurse",
   front_desk: "Front desk",
+  lab_technician: "Laboratory technician",
+  billing_officer: "Billing officer",
 };
 
 export const CATEGORY_LABEL: Record<string, string> = {
@@ -67,6 +69,8 @@ const PERMS: Record<string, StaffRole[]> = {
   "appointments.status": ["admin", "doctor"],
   "ai.use": ["admin", "doctor", "nurse"],
   "users.manage": ["admin"],
+  "diagnostics.process": ["admin", "doctor", "nurse", "lab_technician"],
+  "billing.manage": ["admin", "front_desk", "billing_officer"],
 };
 
 export function can(role: StaffRole | undefined | null, perm: string): boolean {

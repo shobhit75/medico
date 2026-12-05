@@ -4,20 +4,20 @@ import type { LucideIcon } from "lucide-react";
 import { UserButton } from "@clerk/react";
 import { useQuery } from "@tanstack/react-query";
 import { apiGet } from "@/lib/api";
-import type { Member } from "@/lib/types";
+import type { Member, StaffRole } from "@/lib/types";
 import { ROLE_LABEL } from "@/lib/status";
 import { cn } from "@/lib/utils";
 import { Badge } from "@/components/ui/badge";
 
-interface NavItem { to: string; label: string; icon: LucideIcon; end?: boolean; adminOnly?: boolean; }
+interface NavItem { to: string; label: string; icon: LucideIcon; end?: boolean; adminOnly?: boolean; roles?: StaffRole[]; }
 const ITEMS: NavItem[] = [
   { to: "/", label: "Dashboard", icon: LayoutDashboard, end: true },
-  { to: "/patients", label: "Patients", icon: Users },
-  { to: "/appointments", label: "Appointments", icon: CalendarDays },
-  { to: "/documents", label: "Documents", icon: FileText },
-  { to: "/clinical", label: "Clinical operations", icon: Stethoscope },
-  { to: "/resources", label: "Hospital resources", icon: Building2 },
-  { to: "/reports", label: "Reports", icon: BarChart3 },
+  { to: "/patients", label: "Patients", icon: Users, roles: ["admin", "doctor", "nurse", "front_desk"] },
+  { to: "/appointments", label: "Appointments", icon: CalendarDays, roles: ["admin", "doctor", "nurse", "front_desk"] },
+  { to: "/documents", label: "Documents", icon: FileText, roles: ["admin", "doctor", "nurse", "front_desk"] },
+  { to: "/clinical", label: "Clinical operations", icon: Stethoscope, roles: ["admin", "doctor", "nurse", "front_desk", "lab_technician", "billing_officer"] },
+  { to: "/resources", label: "Hospital resources", icon: Building2, roles: ["admin", "doctor", "nurse"] },
+  { to: "/reports", label: "Reports", icon: BarChart3, roles: ["admin", "doctor", "nurse", "front_desk"] },
   { to: "/notifications", label: "Notifications", icon: Bell },
   { to: "/audit", label: "Audit log", icon: ScrollText, adminOnly: true },
   { to: "/users", label: "Users & roles", icon: ShieldCheck, adminOnly: true },
@@ -39,7 +39,7 @@ export function SidebarNav({ onNavigate }: { onNavigate?: () => void }) {
         <div><p className="font-heading text-lg font-semibold leading-none">MediCore</p><p className="mt-1 text-xs text-white/60">Patient care workspace</p></div>
       </div>
       <nav className="flex-1 space-y-1 px-3" data-testid="sidebar-nav">
-        {ITEMS.filter((item) => !item.adminOnly || member?.role === "admin").map((item) => (
+        {ITEMS.filter((item) => ((!item.adminOnly || member?.role === "admin") && (!item.roles || !member || item.roles.includes(member.role)))).map((item) => (
           <NavLink key={item.to} to={item.to} end={item.end} onClick={onNavigate}
             data-testid={`nav-link-${item.label.toLowerCase().replace(/[^a-z]+/g, "-")}`}
             className={({ isActive }) => cn("flex items-center gap-3 rounded-lg px-3 py-2 text-sm transition-colors duration-150",

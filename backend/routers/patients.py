@@ -47,6 +47,8 @@ async def add_event(patient: dict, type_: str, content: str, member: dict, meta:
 
 
 async def _patient_or_404(patient_id: str, member: dict | None = None) -> dict:
+    if member is not None and member.get("role") not in {"admin", "doctor", "nurse", "front_desk"}:
+        raise HTTPException(status_code=403, detail="Your role cannot access the patient registry")
     patient = await db.patients.find_one({"id": patient_id})
     if not patient:
         raise HTTPException(status_code=404, detail="Patient not found")
@@ -75,6 +77,8 @@ async def list_patients(
     urgent: Optional[bool] = None,
     member: dict = Depends(current_member),
 ):
+    if member.get("role") not in {"admin", "doctor", "nurse", "front_desk"}:
+        raise HTTPException(status_code=403, detail="Your role cannot access the patient registry")
     query: dict = {}
     if member["role"] == "doctor":
         query["assigned_doctor_id"] = member["user_id"]
@@ -218,6 +222,8 @@ async def list_events(patient_id: str, member: dict = Depends(current_member)):
 
 @router.get("/dashboard", response_model=DashboardData)
 async def dashboard(member: dict = Depends(current_member)):
+    if member.get("role") not in {"admin", "doctor", "nurse", "front_desk"}:
+        raise HTTPException(status_code=403, detail="Your role does not have access to the clinical dashboard")
     zone = ZoneInfo(os.getenv("APP_TZ", "Asia/Kolkata"))
     local_start = datetime.now(zone).replace(hour=0, minute=0, second=0, microsecond=0)
     today_start = local_start.astimezone(timezone.utc)

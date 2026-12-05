@@ -1,7 +1,7 @@
 // Hand-written mirrors of the Pydantic models in backend/models/.
 export type PatientStatus = "intake" | "active" | "discharged";
 export type AppointmentStatus = "scheduled" | "checked_in" | "in_consultation" | "completed" | "cancelled" | "no_show";
-export type StaffRole = "admin" | "doctor" | "nurse" | "front_desk";
+export type StaffRole = "admin" | "doctor" | "nurse" | "front_desk" | "lab_technician" | "billing_officer";
 export type DocumentCategory = "lab_report" | "prescription" | "imaging" | "consent" | "other";
 export type EventType = "note" | "status_change" | "document" | "ai_summary" | "ai_extract" | "appointment" | "prescription" | "lab_order" | "admission" | "discharge" | "billing";
 export type Sex = "female" | "male" | "other";

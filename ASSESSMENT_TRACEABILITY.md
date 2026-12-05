@@ -4,8 +4,8 @@ Reference: the assessment outline supplied on 5 December 2026. Status is based o
 
 | # | Required outcome | Current evidence | Status and remaining acceptance work |
 |---:|---|---|---|
-| 01 | Six role-based frontend experiences | React routes and conditional action permissions; four runtime roles | Partial: define six approved groups and verify visibility boundaries. |
-| 02 | REST APIs, validation and audit hooks | FastAPI routers, Pydantic validation, role dependencies, audit entries | Substantial/partial: add endpoint-level negative authorization and audit completeness tests. |
+| 01 | Six role-based frontend experiences | Six runtime roles, dedicated lab and billing dashboards/tabs, role-filtered navigation, backend route gates and limited billing lookup | Substantial/partial: complete role-by-role negative access tests and user acceptance of each workflow. |
+| 02 | REST APIs, validation and audit hooks | FastAPI routers, Pydantic validation, role dependencies, audit entries and wait-list/consent/FHIR/sandbox paths | Substantial/partial: add endpoint-level negative authorization and audit completeness tests. |
 | 03 | PostgreSQL relations, constraints, transactions and migrations | backend/postgres/migrations/001_core.sql and checksum-verified runner | Partial: schema is installable and CI-verified; live business routes still use MongoDB, with no production cut-over. |
 | 04 | Least privilege, consent, record-level authorization and IDOR | Clerk-verified sessions, doctor-assigned-patient scope and 404 masking | Partial: append-only consent grants/withdrawals and consent-gated FHIR export now exist; broader IDOR/privacy integration tests remain. |
 | 05 | Python cleaning, units, missing values and benchmarks | backend/clinical_data/cleaning.py and deterministic tests | Partial: explicit conversions and deterministic quality metrics exist; real source data and assessor benchmark fixture remain. |

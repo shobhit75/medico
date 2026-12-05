@@ -113,9 +113,9 @@ All endpoints below are under `/api` and require a valid Clerk session unless ex
 | Appointments | `GET/POST /appointments`, status and reschedule actions | Role-checked; doctors limited to their own schedule |
 | Documents | Patient files, `GET /files`, download and delete | Authenticated |
 | Prescriptions | `GET/POST /prescriptions`, discontinue | Clinical read; doctor/admin write |
-| Diagnostics | `GET/POST /lab-orders`, `PATCH /lab-orders/{id}` | Clinical staff |
+| Diagnostics | `GET/POST /lab-orders`, `PATCH /lab-orders/{id}` | Clinical staff; lab technicians can process and update existing orders |
 | Admissions | `GET/POST /admissions`, discharge | Clinical staff; doctor/admin discharge |
-| Billing | `GET/POST /invoices`, issue and payments | Admin/front desk |
+| Billing | `GET/POST /invoices`, issue and payments, `GET /billing/patients?q=` | Admin/front desk/billing officer; lookup exposes only name and MRN |
 | Notifications | `GET /notifications`, `POST /notifications/{id}/read`, `POST /notifications/read-all` | Authenticated, own account only |
 | Reports/audit | `GET /reports/summary`, `GET /audit-logs` | Reports role-scoped; audit admin-only |
 | Resources | `GET/POST /departments`, wards, beds, `GET/PUT/DELETE /doctor-availability` | Master data admin-only; schedule doctor/admin |
@@ -132,6 +132,8 @@ Amounts are integer minor units (for INR, paise); convert for display using the 
 | Doctor | Assigned consultations, clinical notes, prescriptions, orders and care decisions |
 | Nurse | Patient care notes, check-in, diagnostics and admission operations |
 | Front desk | Patient intake, appointment scheduling, invoicing and payment recording |
+| Laboratory technician | Diagnostics queue, collection/processing transitions and result recording; no registry or documents |
+| Billing officer | Invoice issue and payment ledger using limited patient lookup; no clinical record access |
 
 The frontend hides actions for usability, but the FastAPI backend is the enforcement boundary. Add a dedicated role-scope review before production; current permissions are a baseline, not a formal healthcare access-control certification.
 

@@ -43,7 +43,15 @@ export default function Dashboard() {
     queryKey: ["dashboard"],
     queryFn: () => apiGet<DashboardData>("/dashboard"),
     refetchInterval: 30_000,
+    enabled: !!member && !["lab_technician", "billing_officer"].includes(member.role),
   });
+
+  if (member?.role === "lab_technician") {
+    return <div className="space-y-4"><h1 className="text-2xl font-semibold">Laboratory workspace</h1><p className="text-sm text-muted-foreground">Review diagnostic work, update collection and processing stages, and record results.</p><Card><CardContent className="flex items-center justify-between gap-3 pt-6"><div><p className="font-medium">Diagnostic work queue</p><p className="text-sm text-muted-foreground">Open the laboratory queue to process existing orders.</p></div><Button asChild><Link to="/clinical">Open lab queue</Link></Button></CardContent></Card></div>;
+  }
+  if (member?.role === "billing_officer") {
+    return <div className="space-y-4"><h1 className="text-2xl font-semibold">Billing workspace</h1><p className="text-sm text-muted-foreground">Prepare invoices and record payment ledger entries without opening clinical records.</p><Card><CardContent className="flex items-center justify-between gap-3 pt-6"><div><p className="font-medium">Invoices and payments</p><p className="text-sm text-muted-foreground">Use the limited patient lookup for billing work.</p></div><Button asChild><Link to="/clinical">Open billing</Link></Button></CardContent></Card></div>;
+  }
 
   const stats = [
     { key: "intake", label: "In intake" },

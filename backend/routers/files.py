@@ -82,6 +82,8 @@ def _validate_payload(ext: str, data: bytes) -> None:
 
 
 async def _get_patient_for_file(patient_id: str, member: dict) -> dict:
+    if member.get("role") not in {"admin", "doctor", "nurse", "front_desk"}:
+        raise HTTPException(status_code=403, detail="Your role cannot access clinical documents")
     patient = await db.patients.find_one({"id": patient_id})
     if not patient:
         raise HTTPException(status_code=404, detail="Patient not found")
@@ -158,6 +160,8 @@ async def list_files(patient_id: str, member: dict = Depends(current_member)):
 
 @router.get("/files", response_model=list[FileRec], response_model_exclude={"storage_path"})
 async def list_all_files(category: Optional[str] = None, member: dict = Depends(current_member)):
+    if member.get("role") not in {"admin", "doctor", "nurse", "front_desk"}:
+        raise HTTPException(status_code=403, detail="Your role cannot access clinical documents")
     query: dict = {"is_deleted": False}
     if category in CATEGORIES:
         query["category"] = category

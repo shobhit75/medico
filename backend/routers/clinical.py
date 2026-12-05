@@ -20,7 +20,8 @@ router = APIRouter(prefix="/api")
 logger = logging.getLogger(__name__)
 CLINICAL = {"admin", "doctor", "nurse"}
 PRESCRIBE = {"admin", "doctor"}
-BILLING = {"admin", "front_desk"}
+BILLING = {"admin", "front_desk", "billing_officer"}
+LAB_STAFF = CLINICAL | {"lab_technician"}
 
 
 async def _patient(patient_id: str, member: dict | None = None) -> dict:
@@ -112,7 +113,7 @@ async def discontinue_prescription(prescription_id: str, member: dict = Depends(
 
 @router.get("/lab-orders", response_model=list[LabOrder])
 async def list_lab_orders(patient_id: str | None = None, status: str | None = None, member: dict = Depends(current_member)):
-    _require(member, CLINICAL)
+    _require(member, LAB_STAFF)
     query: dict = {}
     if patient_id:
         query["patient_id"] = patient_id
@@ -143,7 +144,7 @@ async def create_lab_order(body: LabOrderCreate, member: dict = Depends(current_
 
 @router.patch("/lab-orders/{order_id}", response_model=LabOrder)
 async def update_lab_order(order_id: str, body: LabOrderUpdate, member: dict = Depends(current_member)):
-    _require(member, CLINICAL)
+    _require(member, LAB_STAFF)
     updates = body.model_dump(exclude_unset=True, exclude_none=True)
     if not updates:
         raise HTTPException(status_code=422, detail="Provide a status or result update")
@@ -261,6 +262,23 @@ async def discharge_patient(admission_id: str, member: dict = Depends(current_me
                  {"admission_id": admission_id})
     await _audit(member, "discharge", "admission", admission_id, {"patient_id": doc["patient_id"]})
     return Admission(**doc)
+
+
+@router.get("/billing/patients")
+async def billing_patient_lookup(q: str, member: dict = Depends(current_member)):
+    _require(member, BILLING)
+    term = q.strip()
+    if len(term) < 2 or len(term) > 80:
+        raise HTTPException(status_code=422, detail="Search text must contain 2–80 characters")
+    safe = re.escape(term)
+    docs = await db.patients.find(
+        {"$or": [
+            {"full_name": {"$regex": safe, "$options": "i"}},
+            {"mrn": {"$regex": safe, "$options": "i"}},
+        ]},
+        {"_id": 0, "id": 1, "mrn": 1, "full_name": 1},
+    ).sort("full_name", 1).to_list(50)
+    return docs
 
 
 @router.get("/invoices", response_model=list[Invoice])

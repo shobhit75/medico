@@ -6,7 +6,7 @@ import { ROLE_LABEL } from "@/lib/status";
 import { Badge } from "@/components/ui/badge";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 
-const ROLES: StaffRole[] = ["admin", "doctor", "nurse", "front_desk"];
+const ROLES: StaffRole[] = ["admin", "doctor", "nurse", "lab_technician", "billing_officer", "front_desk"];
 
 export default function Staff() {
   const qc = useQueryClient();

@@ -13,7 +13,7 @@ except ModuleNotFoundError:
 
 from lib.db import db
 
-ROLES = ["admin", "doctor", "nurse", "front_desk"]
+ROLES = ["admin", "doctor", "nurse", "lab_technician", "billing_officer", "front_desk"]
 DEFAULT_ROLE = "front_desk"
 RETIRED_ROLES: dict[str, str] = {}
 RANK = {r: len(ROLES) - i for i, r in enumerate(ROLES)}
