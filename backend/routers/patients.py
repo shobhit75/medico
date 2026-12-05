@@ -8,7 +8,7 @@ from typing import Optional
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel
 
-from lib.auth import current_member
+from lib.auth import current_member, ensure_patient_access
 from lib.db import db
 from lib.notify import email_doctor_care_update
 from models.dashboard import DashboardData
@@ -35,7 +35,7 @@ async def add_event(patient: dict, type_: str, content: str, member: dict, meta:
     await db.events.insert_one(event.model_dump())
 
 
-async def _patient_or_404(patient_id: str) -> dict:
+async def _patient_or_404(patient_id: str, member: dict | None = None) -> dict:
     patient = await db.patients.find_one({"id": patient_id})
     if not patient:
         raise HTTPException(status_code=404, detail="Patient not found")
@@ -43,7 +43,7 @@ async def _patient_or_404(patient_id: str) -> dict:
 
 
 def _mrn() -> str:
-    return f"MC-{datetime.now(timezone.utc):%Y}-{datetime.now(timezone.utc).microsecond % 10000:04d}"
+    import secrets\n    return f"MC-{datetime.now(timezone.utc):%Y}-{secrets.token_hex(4).upper()}"
 
 
 @router.get("/patients", response_model=list[Patient])
@@ -74,7 +74,7 @@ async def create_patient(body: PatientCreate, member: dict = Depends(current_mem
     if body.assigned_doctor_id:
         doc_user = await db.users.find_one({"user_id": body.assigned_doctor_id})
         doctor_name = (doc_user or {}).get("name", "")
-    patient = Patient(**body.model_dump(), mrn=_mrn(), created_by=member["user_id"],
+    patient = Patient(**{**body.model_dump(), "assigned_doctor_id": doctor_id}, mrn=_mrn(), created_by=member["user_id"],
                       created_by_name=member.get("name", ""), assigned_doctor_name=doctor_name)
     await db.patients.insert_one(patient.model_dump())
     await add_event(patient.model_dump(), "status_change",
@@ -85,14 +85,14 @@ async def create_patient(body: PatientCreate, member: dict = Depends(current_mem
 
 @router.get("/patients/{patient_id}", response_model=Patient)
 async def get_patient(patient_id: str, member: dict = Depends(current_member)):
-    return Patient(**await _patient_or_404(patient_id))
+    return Patient(**await _patient_or_404(patient_id, member))
 
 
 @router.patch("/patients/{patient_id}", response_model=Patient)
 async def update_patient(patient_id: str, body: PatientUpdate, member: dict = Depends(current_member)):
     if member["role"] not in CLINICAL_ROLES and member["role"] != "front_desk":
         raise HTTPException(status_code=403, detail="Not allowed for your role")
-    patient = await _patient_or_404(patient_id)
+    patient = await _patient_or_404(patient_id, member)
     updates = body.model_dump(exclude_unset=True, exclude_none=True)
     if "urgent" in updates and member["role"] not in CLINICAL_ROLES:
         raise HTTPException(status_code=403, detail="Only clinical staff can change urgency")
@@ -159,9 +159,9 @@ async def dashboard(member: dict = Depends(current_member)):
     appts = await db.appointments.find(
         {"scheduled_at": {"$gte": today_start, "$lte": today_end}, "status": {"$ne": "cancelled"}}
     ).sort("scheduled_at", 1).to_list(100)
-    counts = {s: await db.patients.count_documents({"status": s}) for s in PATIENT_STATUSES}
+    patient_scope = {"assigned_doctor_id": member["user_id"]} if member["role"] == "doctor" else {}\n    counts = {s: await db.patients.count_documents({**patient_scope, "status": s}) for s in PATIENT_STATUSES}
     counts["appointments_today"] = len(appts)
-    events = await db.events.find().sort("created_at", -1).limit(12).to_list(12)
+    event_query = {}\n    if member["role"] == "doctor":\n        ids = await db.patients.distinct("id", patient_scope)\n        event_query["patient_id"] = {"$in": ids}\n    events = await db.events.find(event_query).sort("created_at", -1).limit(12).to_list(12)
     return DashboardData(counts=counts,
                          today_appointments=[Appointment(**a) for a in appts],
                          recent_events=[PatientEvent(**e) for e in events])
