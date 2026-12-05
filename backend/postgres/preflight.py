@@ -250,7 +250,7 @@ def _target_schema_report(database_url: str) -> dict[str, Any]:
         "required_tables": len(REQUIRED_TABLES),
         "missing_tables": missing,
         "applied_migrations": migration_count,
-        "ready": not missing and migration_count >= 5,
+        "ready": not missing and migration_count >= 6,
     }
 
 
