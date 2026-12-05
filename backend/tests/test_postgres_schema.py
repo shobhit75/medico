@@ -419,3 +419,51 @@ def test_one_appointment_cannot_fulfil_multiple_waitlist_entries():
                 conn.execute("DELETE FROM appointments WHERE id=%s", (appointment_id,))
                 conn.execute("DELETE FROM patients WHERE id=%s", (patient_id,))
 
+
+def test_lab_orders_accept_staff_authors_and_observations_record_the_observer():
+    staff_id, patient_id, order_id, observation_id = (
+        uuid.uuid4(), uuid.uuid4(), uuid.uuid4(), uuid.uuid4()
+    )
+    mrn = f"TEST-{uuid.uuid4().hex[:12]}"
+
+    with psycopg.connect(DATABASE_URL, autocommit=True) as conn:
+        try:
+            with conn.transaction():
+                conn.execute(
+                    "INSERT INTO app_users(id,external_subject,display_name,email) VALUES(%s,%s,%s,%s)",
+                    (staff_id, f"lab-author-ci-{staff_id}", "CI Synthetic Nurse", "nurse-ci@example.invalid"),
+                )
+                conn.execute(
+                    "INSERT INTO user_roles(user_id,role_code) VALUES(%s,'nurse')",
+                    (staff_id,),
+                )
+                conn.execute(
+                    "INSERT INTO patients(id,mrn,full_name,date_of_birth,sex,created_by) VALUES(%s,%s,%s,%s,%s,%s)",
+                    (patient_id, mrn, "CI Synthetic Lab Patient", "1990-01-01", "unknown", staff_id),
+                )
+                conn.execute(
+                    "INSERT INTO lab_orders(id,patient_id,ordered_by,test_name,status,ordered_by_name) "
+                    "VALUES(%s,%s,%s,'Synthetic glucose test','processing','CI Synthetic Nurse')",
+                    (order_id, patient_id, staff_id),
+                )
+                conn.execute(
+                    "INSERT INTO lab_observations("
+                    "id,lab_order_id,code,display,value_numeric,unit_code,reference_low,reference_high,observed_by,observed_by_name"
+                    ") VALUES(%s,%s,'GLU','Synthetic glucose observation',5.5,'mmol/L',3.9,6.1,%s,'CI Synthetic Nurse')",
+                    (observation_id, order_id, staff_id),
+                )
+                row = conn.execute(
+                    "SELECT lo.ordered_by, ob.observed_by, ob.value_numeric, ob.unit_code "
+                    "FROM lab_orders lo JOIN lab_observations ob ON ob.lab_order_id=lo.id "
+                    "WHERE lo.id=%s",
+                    (order_id,),
+                ).fetchone()
+                assert row == (staff_id, staff_id, 5.5, "mmol/L")
+        finally:
+            with conn.transaction():
+                conn.execute("DELETE FROM lab_observations WHERE id=%s", (observation_id,))
+                conn.execute("DELETE FROM lab_orders WHERE id=%s", (order_id,))
+                conn.execute("DELETE FROM patients WHERE id=%s", (patient_id,))
+                conn.execute("DELETE FROM user_roles WHERE user_id=%s", (staff_id,))
+                conn.execute("DELETE FROM app_users WHERE id=%s", (staff_id,))
+
