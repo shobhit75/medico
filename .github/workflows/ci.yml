@@ -16,8 +16,8 @@ jobs:
       run:
         working-directory: backend
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
         with:
           python-version: "3.11"
           cache: pip
@@ -36,8 +36,8 @@ jobs:
       run:
         working-directory: frontend
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: "22"
           cache: npm
@@ -51,12 +51,50 @@ jobs:
       - run: npm run lint
       - run: npm run build
 
+  dependency-remediation:
+    if: github.event_name == 'push' && github.event.head_commit.message == 'Run audit remediation'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          ref: ${{ github.ref_name }}
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - name: Upgrade packages with published non-major fixes
+        run: npm install --save-exact shadcn@4.24.1 vitest@4.1.12 react-router-dom@7.18.7 vite@8.4.1
+      - run: npm ci
+      - name: Require a clean dependency audit
+        run: npm audit
+      - run: npm run typecheck
+      - run: npm run lint
+      - run: npm run build
+      - name: Commit verified dependency updates to the feature branch
+        working-directory: .
+        run: |
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add frontend/package.json frontend/package-lock.json
+          if git diff --cached --quiet; then
+            echo "No dependency changes were required."
+            exit 0
+          fi
+          git commit -m "Fix npm dependency advisories"
+          git push origin "HEAD:${GITHUB_REF_NAME}"
+
   e2e-smoke:
     needs: frontend
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
         with:
           node-version: "22"
       - name: Install frontend dependencies
@@ -82,7 +120,7 @@ jobs:
         run: npx playwright test --project=desktop
       - name: Upload browser test results
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: medicore-e2e-smoke-results
           path: tests/test-results/
