@@ -38,6 +38,7 @@ REQUIRED_COLUMNS = {
     "prescriptions": {"id", "patient_id", "prescriber_id", "prescriber_name", "diagnosis", "status", "issued_at", "updated_at"},
     "prescription_items": {"id", "prescription_id", "medication_name", "strength", "dose", "route", "frequency", "duration_days", "quantity", "refills", "instructions"},
     "lab_orders": {"id", "patient_id", "ordered_by", "ordered_by_name", "test_name", "specimen", "priority", "status", "notes", "created_at", "completed_at"},
+    "lab_observations": {"id", "lab_order_id", "code", "display", "value_numeric", "value_text", "unit_code", "reference_low", "reference_high", "observed_at", "observed_by", "observed_by_name"},
     "admissions": {"id", "patient_id", "bed_id", "diagnosis", "notes", "status", "admitted_by", "discharged_by", "ward_label", "bed_label"},
     "invoices": {"id", "patient_id", "currency", "total_minor", "paid_minor", "status", "due_date", "notes", "created_by", "created_by_name"},
     "payments": {"id", "invoice_id", "amount_minor", "method", "provider_reference", "received_by", "received_by_name", "received_at"},
@@ -263,8 +264,8 @@ def validate_snapshot(snapshot: Mapping[str, Iterable[Mapping[str, Any]]]) -> di
         if order.get("status") not in LAB_STATUSES:
             _issue(issues, "lab_order_invalid_status")
         ordered_by = str(order.get("ordered_by") or "").strip()
-        if ordered_by and ordered_by not in clinician_ids:
-            _issue(issues, "lab_order_unknown_clinician")
+        if ordered_by and ordered_by not in user_ids:
+            _issue(issues, "lab_order_unknown_author")
         if not str(order.get("test_name") or "").strip():
             _issue(issues, "lab_order_missing_test_name")
         if order.get("result_summary"):
