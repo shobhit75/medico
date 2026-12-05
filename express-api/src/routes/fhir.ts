@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { Router } from "express";
 import type { Pool, QueryResultRow } from "pg";
 import { z } from "zod";
@@ -75,6 +76,15 @@ function operationOutcome(
     });
 }
 
+function escapeXhtml(value: string): string {
+  return value
+    .replace(/&/g, "&amp;")
+    .replace(/</g, "&lt;")
+    .replace(/>/g, "&gt;")
+    .replace(/"/g, "&quot;")
+    .replace(/'/g, "&apos;");
+}
+
 function fhirGender(value: string): string {
   if (value === "male" || value === "female") return value;
   return "other";
@@ -140,7 +150,12 @@ function encounterResource(row: FhirEncounterRow, patientId: string) {
         }]
       : [],
     ...(row.clinical_summary
-      ? { text: { status: "generated", div: row.clinical_summary } }
+      ? {
+          text: {
+            status: "generated",
+            div: `<div xmlns="http://www.w3.org/1999/xhtml">${escapeXhtml(row.clinical_summary)}</div>`,
+          },
+        }
       : {}),
   };
 }
@@ -410,7 +425,7 @@ export function createFhirRouter(database: Pool): Router {
 
     response.type("application/fhir+json").json({
       resourceType: "Bundle",
-      id: randomBundleId(),
+      id: randomUUID(),
       type: "searchset",
       timestamp: new Date().toISOString(),
       total: resources.length,
@@ -424,7 +439,3 @@ export function createFhirRouter(database: Pool): Router {
   return router;
 }
 
-function randomBundleId(): string {
-  // Bundle identifiers are non-authoritative export IDs, not patient identifiers.
-  return crypto.randomUUID();
-}
