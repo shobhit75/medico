@@ -155,13 +155,6 @@ async function getPatient(
   return result.rows[0] ?? null;
 }
 
-function eventTypeIsValid(value: string): boolean {
-  return [
-    "note", "status_change", "document", "ai_summary", "ai_extract",
-    "appointment", "prescription", "lab_order", "admission", "discharge", "billing",
-  ].includes(value);
-}
-
 export function createPatientsRouter(database: Pool): Router {
   const router = Router();
 
@@ -381,7 +374,7 @@ export function createPatientsRouter(database: Pool): Router {
         response.status(403).json({ error: "clinician_assignment_forbidden" });
         return;
       }
-      if (isDoctorScoped(member) && input.assigned_doctor_id && input.assigned_doctor_id !== member.externalSubject) {
+      if (isDoctorScoped(member) && input.assigned_doctor_id !== member.externalSubject) {
         response.status(403).json({ error: "doctors_can_only_assign_themselves" });
         return;
       }
