@@ -352,10 +352,6 @@ export function createAdmissionsRouter(database: Pool): Router {
       const outcome = await inTransaction(database, async (client) => {
         const patient = await lockPatient(client, parsed.data.patient_id, member);
         if (!patient) return { notFound: true as const, conflict: false, admission: null, reason: "patient" };
-        if (patient.status === "discharged") {
-          return { notFound: false as const, conflict: true as const, admission: null, reason: "discharged" };
-        }
-
         const bedResult = await client.query<BedRow>(
           `
             SELECT b.id::text AS id, b.code, b.category,
@@ -429,7 +425,7 @@ export function createAdmissionsRouter(database: Pool): Router {
         return;
       }
       if (outcome.conflict) {
-        response.status(409).json({ error: "cannot_admit_discharged_patient" });
+        response.status(409).json({ error: "patient_or_bed_already_has_active_admission" });
         return;
       }
       if (!outcome.admission) {
