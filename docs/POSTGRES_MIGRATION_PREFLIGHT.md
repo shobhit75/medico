@@ -38,3 +38,5 @@ The schema now preserves the main source-only fields in numbered migration 005. 
 The target schema report compares required source-parity columns across core tables, not only table names. A successful target check requires all mapped fields and all seven migrations to be present. It returns only schema metadata (missing table/column names) and does not read patient data.
 
 The source preflight validates nested invoice lines and payment totals, prescription item fields, lab order names, consent source/expiry, document metadata, schedule windows and admission-to-bed references. It also reports known transformations (including appointment end-time derivation and generated ward codes) separately from hard data blockers. A report with zero violations still requires owner sign-off on every listed transformation before ETL.
+
+The relational target includes an `encounters` table, but there is no direct MongoDB source collection for encounters. The preflight checks that the table and required columns exist; it does not create or infer encounter records. Encounter backfill requires a separate approved source-evidence rule.

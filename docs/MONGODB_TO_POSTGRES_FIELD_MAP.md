@@ -10,6 +10,8 @@ Patient, appointment, invoice, admission, lab-order, prescription, file, event, 
 
 ## Collection mapping
 
+| `encounters` | `encounters` | The current MongoDB runtime has no dedicated encounters collection. Do not manufacture encounters or treat each appointment as an encounter. Create encounter rows only from verified clinical workflow evidence after the owner approves the definition and mapping. |
+
 | MongoDB collection | PostgreSQL table(s) | Mapping / transformation |
 |---|---|---|
 | `users` | `app_users`, `roles`, `user_roles`, `clinicians` | `user_id` → `external_subject`; display name/email/active → `app_users`; role string → `user_roles.role_code`; doctor/admin clinical accounts get `clinicians` rows. |
@@ -40,3 +42,8 @@ Patient, appointment, invoice, admission, lab-order, prescription, file, event, 
 ## Cut-over gate
 
 The current preflight is read-only and validates aggregates/references. A production ETL still needs an approved frozen snapshot or change-capture plan, source backup, idempotent import, row-count and checksum reconciliation, financial balance reconciliation, document-object verification, application dual-read/dual-write strategy (if applicable), maintenance window, tested rollback and clinical-owner acceptance. No migration has been executed by this repository change.
+
+
+## Encounter entity note
+
+The PostgreSQL assessment model contains an `encounters` entity linked to a patient, an optional unique appointment, and a clinician. The present MongoDB application does not persist a distinct encounter collection. It is therefore a target-domain entity without a direct source collection. The ETL must not synthesize an encounter from every appointment. Any backfill must be based on a documented clinical event/consultation evidence rule and approved by the clinical data owner; otherwise leave the new table empty during the initial migration.

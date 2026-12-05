@@ -29,6 +29,7 @@ REQUIRED_COLUMNS = {
     "app_users": {"id", "external_subject", "display_name", "email", "active"},
     "patients": {"id", "mrn", "full_name", "date_of_birth", "sex", "phone", "email", "address", "blood_group", "allergies", "chronic_conditions", "primary_diagnosis", "urgent", "assigned_clinician", "assigned_clinician_name", "created_by", "created_by_name"},
     "appointments": {"id", "patient_id", "clinician_id", "starts_at", "ends_at", "status", "reason", "created_by_name"},
+    "encounters": {"id", "patient_id", "appointment_id", "clinician_id", "started_at", "ended_at", "clinical_summary"},
     "appointment_waitlist": {"id", "patient_id", "clinician_id", "requested_from", "requested_until", "priority", "status", "appointment_id", "created_by"},
     "doctor_availability": {"id", "clinician_id", "weekday", "start_time", "end_time", "slot_minutes", "active"},
     "patient_events": {"id", "patient_id", "event_type", "content", "author_id", "author_name", "meta", "created_at"},
@@ -498,7 +499,7 @@ def _target_schema_report(database_url: str) -> dict[str, Any]:
         "missing_tables": missing,
         "missing_columns": missing_columns,
         "applied_migrations": migration_count,
-        "ready": not missing and not missing_columns and migration_count >= 7,
+        "ready": not missing and not missing_columns and migration_count >= 8,
     }
 
 

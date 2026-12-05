@@ -21,7 +21,7 @@ def test_migrations_install_constraints_and_triggers():
             ).fetchall()
         }
         assert "appointments_no_overlapping_active_periods" in constraints
-        required_tables = {"doctor_availability", "patient_events", "user_notifications", "departments", "wards", "beds"}
+        required_tables = {"doctor_availability", "patient_events", "user_notifications", "departments", "wards", "beds", "encounters"}
         present_tables = {
             row[0] for row in conn.execute(
                 "SELECT table_name FROM information_schema.tables WHERE table_schema='public'"
@@ -35,7 +35,7 @@ def test_migrations_install_constraints_and_triggers():
             ).fetchall()
         }
         assert triggers == {"appointments_validate_transition", "appointments_record_status_history"}
-        assert conn.execute("SELECT count(*) FROM schema_migrations").fetchone()[0] >= 7
+        assert conn.execute("SELECT count(*) FROM schema_migrations").fetchone()[0] >= 8
 
 
 def test_postgres_rejects_overlapping_slots_and_invalid_transitions():
@@ -249,3 +249,53 @@ def test_preflight_requires_relational_tables_and_source_parity_columns():
     assert report["missing_tables"] == []
     assert report["missing_columns"] == {}
     assert report["applied_migrations"] >= 7
+
+
+
+def test_encounters_require_valid_patient_and_appointment_references():
+    user_id, patient_id, appointment_id, encounter_id = (
+        uuid.uuid4(), uuid.uuid4(), uuid.uuid4(), uuid.uuid4()
+    )
+    mrn = f"TEST-{uuid.uuid4().hex[:12]}"
+    now = datetime.now(timezone.utc).replace(microsecond=0) + timedelta(days=3)
+    with psycopg.connect(DATABASE_URL, autocommit=True) as conn:
+        try:
+            with conn.transaction():
+                conn.execute(
+                    "INSERT INTO app_users(id,external_subject,display_name,email) VALUES(%s,%s,%s,%s)",
+                    (user_id, f"encounter-ci-{user_id}", "CI Encounter Clinician", "encounter-ci@example.invalid"),
+                )
+                conn.execute("INSERT INTO clinicians(user_id) VALUES(%s)", (user_id,))
+                conn.execute(
+                    "INSERT INTO patients(id,mrn,full_name,date_of_birth,sex,created_by) "
+                    "VALUES(%s,%s,%s,%s,%s,%s)",
+                    (patient_id, mrn, "CI Encounter Patient", "1990-01-01", "unknown", user_id),
+                )
+                conn.execute(
+                    "INSERT INTO appointments(id,patient_id,clinician_id,starts_at,ends_at,created_by) "
+                    "VALUES(%s,%s,%s,%s,%s,%s)",
+                    (appointment_id, patient_id, user_id, now, now + timedelta(minutes=30), user_id),
+                )
+                conn.execute(
+                    "INSERT INTO encounters(id,patient_id,appointment_id,clinician_id,started_at,clinical_summary) "
+                    "VALUES(%s,%s,%s,%s,%s,'Synthetic encounter summary')",
+                    (encounter_id, patient_id, appointment_id, user_id, now),
+                )
+                assert conn.execute(
+                    "SELECT count(*) FROM encounters WHERE id=%s AND patient_id=%s AND appointment_id=%s",
+                    (encounter_id, patient_id, appointment_id),
+                ).fetchone()[0] == 1
+                with pytest.raises(CheckViolation):
+                    with conn.transaction():
+                        conn.execute(
+                            "UPDATE encounters SET ended_at=started_at-interval '1 minute' WHERE id=%s",
+                            (encounter_id,),
+                        )
+        finally:
+            with conn.transaction():
+                conn.execute("DELETE FROM encounters WHERE id=%s", (encounter_id,))
+                conn.execute("DELETE FROM appointment_status_history WHERE appointment_id=%s", (appointment_id,))
+                conn.execute("DELETE FROM appointments WHERE id=%s", (appointment_id,))
+                conn.execute("DELETE FROM patients WHERE id=%s", (patient_id,))
+                conn.execute("DELETE FROM clinicians WHERE user_id=%s", (user_id,))
+                conn.execute("DELETE FROM app_users WHERE id=%s", (user_id,))
