@@ -43,7 +43,8 @@ async def _patient_or_404(patient_id: str, member: dict | None = None) -> dict:
 
 
 def _mrn() -> str:
-    import secrets\n    return f"MC-{datetime.now(timezone.utc):%Y}-{secrets.token_hex(4).upper()}"
+    import secrets
+    return f"MC-{datetime.now(timezone.utc):%Y}-{secrets.token_hex(4).upper()}"
 
 
 @router.get("/patients", response_model=list[Patient])
@@ -159,9 +160,14 @@ async def dashboard(member: dict = Depends(current_member)):
     appts = await db.appointments.find(
         {"scheduled_at": {"$gte": today_start, "$lte": today_end}, "status": {"$ne": "cancelled"}}
     ).sort("scheduled_at", 1).to_list(100)
-    patient_scope = {"assigned_doctor_id": member["user_id"]} if member["role"] == "doctor" else {}\n    counts = {s: await db.patients.count_documents({**patient_scope, "status": s}) for s in PATIENT_STATUSES}
+    patient_scope = {"assigned_doctor_id": member["user_id"]} if member["role"] == "doctor" else {}
+    counts = {s: await db.patients.count_documents({**patient_scope, "status": s}) for s in PATIENT_STATUSES}
     counts["appointments_today"] = len(appts)
-    event_query = {}\n    if member["role"] == "doctor":\n        ids = await db.patients.distinct("id", patient_scope)\n        event_query["patient_id"] = {"$in": ids}\n    events = await db.events.find(event_query).sort("created_at", -1).limit(12).to_list(12)
+    event_query = {}
+    if member["role"] == "doctor":
+        ids = await db.patients.distinct("id", patient_scope)
+        event_query["patient_id"] = {"$in": ids}
+    events = await db.events.find(event_query).sort("created_at", -1).limit(12).to_list(12)
     return DashboardData(counts=counts,
                          today_appointments=[Appointment(**a) for a in appts],
                          recent_events=[PatientEvent(**e) for e in events])
