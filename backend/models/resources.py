@@ -58,6 +58,7 @@ class Bed(MongoAware):
     code: str
     category: Literal["general", "private", "icu", "isolation", "maternity", "pediatric", "other"] = "general"
     active: bool = True
+    occupied: bool = False
     created_at: datetime = Field(default_factory=lambda: datetime.now(timezone.utc))
 
 
