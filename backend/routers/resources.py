@@ -1,4 +1,5 @@
 """Hospital resource directory and doctor scheduling configuration."""
+import uuid
 from datetime import datetime, timezone
 
 from fastapi import APIRouter, Depends, HTTPException
