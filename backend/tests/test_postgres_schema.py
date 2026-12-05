@@ -245,7 +245,7 @@ def test_postgres_preserves_department_ward_description_and_bed_category():
 
 def test_preflight_requires_relational_tables_and_source_parity_columns():
     report = _target_schema_report(DATABASE_URL)
-    assert report["ready"] is True
+    assert report["ready"] is True, f"PostgreSQL preflight metadata: {report}"
     assert report["missing_tables"] == []
     assert report["missing_columns"] == {}
     assert report["applied_migrations"] >= 7
