@@ -35,7 +35,7 @@ def test_migrations_install_constraints_and_triggers():
             ).fetchall()
         }
         assert triggers == {"appointments_validate_transition", "appointments_record_status_history"}
-        assert conn.execute("SELECT count(*) FROM schema_migrations").fetchone()[0] >= 10
+        assert conn.execute("SELECT count(*) FROM schema_migrations").fetchone()[0] >= 11
 
 
 def test_postgres_rejects_overlapping_slots_and_invalid_transitions():
@@ -248,7 +248,7 @@ def test_preflight_requires_relational_tables_and_source_parity_columns():
     assert report["ready"] is True, f"PostgreSQL preflight metadata: {report}"
     assert report["missing_tables"] == []
     assert report["missing_columns"] == {}
-    assert report["applied_migrations"] >= 10
+    assert report["applied_migrations"] >= 11
 
 
 
