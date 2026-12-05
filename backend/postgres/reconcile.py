@@ -51,8 +51,6 @@ DIRECT_MAPPINGS: dict[str, tuple[str, ...]] = {
     "events": ("patient_events",),
     "notifications": ("user_notifications",),
     "audit_logs": ("audit_events",),
-    "prescriptions": ("prescriptions",),
-    "lab_orders": ("lab_orders",),
     "admissions": ("admissions",),
     "consents": ("patient_consents",),
     "files": ("clinical_documents",),
