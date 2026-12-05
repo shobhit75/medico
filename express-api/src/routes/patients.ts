@@ -1,6 +1,6 @@
 import { randomBytes } from "node:crypto";
 import { Router } from "express";
-import type { Pool, PoolClient } from "pg";
+import type { Pool, PoolClient, QueryResultRow } from "pg";
 import { z } from "zod";
 
 import { inTransaction } from "../db/transaction.js";
@@ -12,7 +12,7 @@ import {
 } from "../modules/patients/schemas.js";
 import type { AuthenticatedMember } from "../types/express.js";
 
-interface PatientRow {
+interface PatientRow extends QueryResultRow {
   id: string;
   mrn: string;
   full_name: string;
@@ -35,7 +35,7 @@ interface PatientRow {
   updated_at: Date;
 }
 
-interface EventRow {
+interface EventRow extends QueryResultRow {
   id: string;
   patient_id: string;
   patient_name: string;
