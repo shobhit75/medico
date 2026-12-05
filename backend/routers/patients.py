@@ -140,6 +140,12 @@ async def update_patient(patient_id: str, body: PatientUpdate, member: dict = De
     now = datetime.now(timezone.utc)
     updates["updated_at"] = now
     await db.patients.update_one({"id": patient_id}, {"$set": updates})
+    await db.audit_logs.insert_one({
+        "actor_id": member["user_id"], "actor_name": member.get("name", ""),
+        "actor_role": member.get("role", ""), "action": "update", "entity": "patient",
+        "entity_id": patient_id, "details": {"changed_fields": sorted(updates.keys())},
+        "created_at": now,
+    })
     return Patient(**{**patient, **updates})
 
 
@@ -162,6 +168,12 @@ async def change_patient_status(patient_id: str, body: PatientStatusUpdate, memb
     if result.modified_count != 1:
         raise HTTPException(status_code=409, detail="Patient status changed; refresh and retry")
     updated = {**patient, "status": body.to_status, "updated_at": now}
+    await db.audit_logs.insert_one({
+        "actor_id": member["user_id"], "actor_name": member.get("name", ""),
+        "actor_role": member.get("role", ""), "action": "status_change", "entity": "patient",
+        "entity_id": patient_id, "details": {"from_status": patient["status"], "to_status": body.to_status},
+        "created_at": now,
+    })
     content = f"Care status changed: {STATUS_LABELS[patient['status']]} → {STATUS_LABELS[body.to_status]}"
     await add_event(updated, "status_change", content, member,
                     meta={"from_status": patient["status"], "to_status": body.to_status})
@@ -185,6 +197,15 @@ async def add_note(patient_id: str, body: NoteCreate, member: dict = Depends(cur
         content=body.content.strip(), author_id=member["user_id"], author_name=member.get("name", ""),
     )
     await db.events.insert_one(event.model_dump())
+    await db.audit_logs.insert_one({
+        "actor_id": member["user_id"], "actor_name": member.get("name", ""),
+        "actor_role": member.get("role", ""), "action": "add_note", "entity": "patient",
+        "entity_id": patient_id, "details": {"event_id": event.id},
+        "created_at": event.created_at,
+    })
+    doctor_id = patient.get("assigned_doctor_id", "")
+    if doctor_id and doctor_id != member["user_id"]:
+        await notify_user(doctor_id, "patient_update", "Patient note added", "A clinical note was added to an assigned patient record.", f"/patients/{patient_id}")
     return event
 
 
