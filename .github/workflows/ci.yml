@@ -171,11 +171,11 @@ jobs:
           test "$(docker compose exec -T postgres psql -U medicore -d medicore_relational -Atc "SELECT has_table_privilege('medicore_app','public.patients','SELECT') AND has_table_privilege('medicore_app','public.patients','INSERT')")" = "t"
           curl --fail --silent --show-error http://127.0.0.1:8080/api/health/live
           curl --fail --silent --show-error http://127.0.0.1:8080/api/health/ready
-          docker compose exec -T postgres psql -U medicore -d medicore_relational -Atc "SELECT count(*) FROM schema_migrations" | grep -qx "10"
+          docker compose exec -T postgres psql -U medicore -d medicore_relational -Atc "SELECT count(*) FROM schema_migrations" | grep -qx "11"
           docker compose exec -T postgres pg_dump -U medicore -d medicore_relational --format=custom > /tmp/medicore-assessment.dump
           docker compose exec -T postgres createdb -U medicore medicore_restore_check
           docker compose exec -T postgres pg_restore -U medicore -d medicore_restore_check --no-owner --no-acl < /tmp/medicore-assessment.dump
-          docker compose exec -T postgres psql -U medicore -d medicore_restore_check -Atc "SELECT count(*) FROM schema_migrations" | grep -qx "10"
+          docker compose exec -T postgres psql -U medicore -d medicore_restore_check -Atc "SELECT count(*) FROM schema_migrations" | grep -qx "11"
           docker compose exec -T postgres dropdb -U medicore medicore_restore_check
           docker compose exec -T backend python -c 'import os; from pymongo import MongoClient; d=MongoClient(os.environ["MONGO_URL"])["medicore"]; d.ci_backup_probe.insert_one({"kind":"synthetic-compose-backup-check","value":42})'
           docker compose exec -T backend python scripts/mongo_archive.py dump --database medicore --output /tmp/medicore-mongo-backup.jsonl.gz
