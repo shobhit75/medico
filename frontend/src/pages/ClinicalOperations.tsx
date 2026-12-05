@@ -50,7 +50,7 @@ const ROLE_TABS: Record<Tab, string[]> = {
   billing: ["admin", "front_desk", "billing_officer"],
 };
 const TAB_LABEL: Record<Tab, string> = {
-  prescriptions: "Prescriptions", diagnostics: "Diagnostics", admissions: "Admissions", billing: "Billing",
+  prescriptions: "Prescriptions", diagnostics: "Diagnostics", admissions: "Admissions", waitlist: "Waiting list", billing: "Billing",
 };
 const money = (minor: number, currency: Invoice["currency"]) =>
   new Intl.NumberFormat("en-IN", { style: "currency", currency }).format(minor / 100);

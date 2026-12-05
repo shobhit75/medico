@@ -75,8 +75,8 @@ def test_postgres_rejects_overlapping_slots_and_invalid_transitions():
                 assert history == [(None, "scheduled"), ("scheduled", "checked_in")]
         finally:
             with conn.transaction():
-                conn.execute("DELETE FROM appointments WHERE id IN (%s,%s)", (appointment_id, overlap_id))
                 conn.execute("DELETE FROM appointment_status_history WHERE appointment_id IN (%s,%s)", (appointment_id, overlap_id))
+                conn.execute("DELETE FROM appointments WHERE id IN (%s,%s)", (appointment_id, overlap_id))
                 conn.execute("DELETE FROM patients WHERE id=%s", (patient_id,))
                 conn.execute("DELETE FROM clinicians WHERE user_id=%s", (user_id,))
                 conn.execute("DELETE FROM app_users WHERE id=%s", (user_id,))
