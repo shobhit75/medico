@@ -286,6 +286,12 @@ async function loadPrescription(
   return result.rows[0] ?? null;
 }
 
+function publicLabOrder(order: LabOrderRow | null) {
+  if (!order) return null;
+  const { assigned_clinician: _internalScope, ...record } = order;
+  return record;
+}
+
 async function loadLabOrder(
   client: Pool | PoolClient,
   orderId: string,
@@ -507,6 +513,7 @@ export function createClinicalRouter(database: Pool): Router {
         id: string;
         patient_id: string;
         status: PrescriptionStatus;
+        assigned_clinician: string | null;
       } & QueryResultRow>(
         `
           SELECT rx.id::text AS id, rx.patient_id::text AS patient_id, rx.status,
@@ -604,7 +611,7 @@ export function createClinicalRouter(database: Pool): Router {
       `,
       values,
     );
-    response.json(result.rows);
+    response.json(result.rows.map(publicLabOrder));
   });
 
   router.post("/lab-orders", async (request, response) => {
@@ -668,7 +675,7 @@ export function createClinicalRouter(database: Pool): Router {
       response.status(500).json({ error: "lab_order_creation_failed" });
       return;
     }
-    response.status(201).json(outcome.order);
+    response.status(201).json(publicLabOrder(outcome.order));
   });
 
   router.patch("/lab-orders/:orderId/status", async (request, response) => {
@@ -740,7 +747,7 @@ export function createClinicalRouter(database: Pool): Router {
       response.status(409).json({ error: "invalid_lab_status_transition_or_missing_observations" });
       return;
     }
-    response.json(outcome.order);
+    response.json(publicLabOrder(outcome.order));
   });
 
   router.post("/lab-orders/:orderId/observations", async (request, response) => {
@@ -871,7 +878,7 @@ export function createClinicalRouter(database: Pool): Router {
       return;
     }
     response.status(201).json({
-      order: outcome.order,
+      order: publicLabOrder(outcome.order),
       observations: outcome.observations.map((observation) => ({
         ...observation,
         value_numeric: observation.value_numeric === null ? null : Number(observation.value_numeric),
