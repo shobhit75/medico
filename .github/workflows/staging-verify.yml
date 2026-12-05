@@ -1,0 +1,43 @@
+name: Staging verification
+
+on:
+  workflow_dispatch:
+    inputs:
+      staging_url:
+        description: HTTPS base URL of an already deployed staging environment
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+jobs:
+  verify:
+    runs-on: ubuntu-latest
+    environment: staging
+    steps:
+      - name: Validate staging URL and service health
+        env:
+          STAGING_URL: ${{ inputs.staging_url }}
+        run: |
+          python - <<'PY'
+          import os
+          import urllib.error
+          import urllib.parse
+          import urllib.request
+
+          base = os.environ["STAGING_URL"].strip().rstrip("/")
+          parsed = urllib.parse.urlparse(base)
+          if parsed.scheme != "https" or not parsed.netloc or parsed.username or parsed.password:
+              raise SystemExit("STAGING_URL must be an HTTPS URL without embedded credentials")
+          for path in ("/healthz", "/api/health/ready"):
+              request = urllib.request.Request(base + path, headers={"User-Agent": "MediCore-staging-verifier"})
+              try:
+                  with urllib.request.urlopen(request, timeout=15) as response:
+                      body = response.read(4096).decode("utf-8", "replace")
+                      if response.status != 200:
+                          raise SystemExit(f"{path} returned HTTP {response.status}")
+                      print(f"{path}: HTTP {response.status} {body[:500]}")
+              except (urllib.error.URLError, TimeoutError) as exc:
+                  raise SystemExit(f"{path} failed: {exc}") from exc
+          PY

@@ -227,3 +227,8 @@ Authorized patient-facing staff can manage the queue under Clinical operations â
 Migration `002_scheduling_workflow.sql` installs a PostgreSQL GiST exclusion constraint that blocks overlapping active appointments for a clinician, including overlaps with different start times. A database trigger enforces allowed appointment lifecycle transitions and records status history. CI checks both behaviors against PostgreSQL 16. The application runtime remains MongoDB; this migration proves the relational assessment schema only.
 
 Operational analytics distinguishes `total_slots`, `slots_used`, and `remaining_slots`. A no-show consumes a scheduled slot for utilization purposes; a cancelled appointment does not.
+
+
+## Security and release controls
+
+CI runs npm audit, pip-audit, a high-confidence/high-severity Bandit scan, backend and frontend checks, PostgreSQL migrations/integration tests, Docker Compose validation and image builds. GitHub repository rulesets are not enabled by source files; follow [docs/GITHUB_PROTECTION.md](docs/GITHUB_PROTECTION.md) and configure them in repository settings. A staging verification workflow is manually dispatched against an already-deployed HTTPS staging URL; it does not provision a cloud host or deploy the application.

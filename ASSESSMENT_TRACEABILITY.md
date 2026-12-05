@@ -13,10 +13,10 @@ Reference: the assessment outline supplied on 5 December 2026. Status is based o
 | 07 | Scheduling, time zones, waiting lists and transitions | timezone-aware input, clinician schedules, slot checks, MongoDB wait-list API with compare-and-set transitions and React queue UI | Partial: add end-to-end transition and booking-race tests. |
 | 08 | FHIR and email/SMS sandbox integrations | server-side email templates | Partial: a FHIR R4-style Patient $everything bundle is consent-gated, and email/SMS simulation endpoints exist. Full FHIR conformance, real provider sandbox credentials and integration acceptance tests remain. |
 | 09 | Docker isolation, persistence and health checks | backend/frontend Dockerfiles, Compose services, named Mongo/Postgres volumes and health probes | Development topology present; host-level isolation and runtime verification remain. |
-| 10 | Protected branches and reviewed schema changes | CODEOWNERS and PR template for clinical/schema changes | Partial: owner must enable and verify branch-protection/ruleset settings in GitHub. |
-| 11 | Scanning, migrations, staging and controlled release | CI quality gates; PostgreSQL migration runner | Partial: security scanners and real staging/release approval remain. |
+| 10 | Protected branches and reviewed schema changes | CODEOWNERS, clinical-impact PR template and immutable numbered migration history | Partial: GitHub ruleset/protected-branch settings must be enabled and verified by repository owner. |
+| 11 | Scanning, migrations, staging and controlled release | npm audit, pip-audit, high-confidence Bandit scan, PostgreSQL migration checks, container builds and CI gates | Partial: a real staging host/environment, secrets, release approval and deployment workflow remain. |
 | 12 | Negative, privacy and concurrency tests | model/helper tests and setup-state Playwright smoke | Partial: isolated API tests for authorization, IDOR, consent and race conditions remain. |
-| 13 | API docs and examples | FastAPI-generated OpenAPI/Swagger | Partial: examples for each assessment endpoint remain. |
+| 13 | API docs and examples | FastAPI-generated OpenAPI/Swagger plus docs/API_EXAMPLES.md synthetic request examples | Partial: generate a versioned API collection and add response/error examples for every endpoint. |
 | 14 | HTTPS, backups, monitoring and secure deployment | liveness/readiness endpoints, local Docker topology and deployment recovery runbook | Not production-ready: TLS, encrypted recovery drills, observability and host hardening remain. |
 | 15 | Incident simulation, RCA and regression prevention | incident exercise scenario and evidence/RCA worksheet | Not complete until the exercise is run, evidence is captured and regression tests are committed. |
 
