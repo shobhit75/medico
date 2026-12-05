@@ -131,6 +131,11 @@ jobs:
           docker compose exec -T postgres pg_restore -U medicore -d medicore_restore_check --no-owner --no-acl < /tmp/medicore-assessment.dump
           docker compose exec -T postgres psql -U medicore -d medicore_restore_check -Atc "SELECT count(*) FROM schema_migrations" | grep -qx "8"
           docker compose exec -T postgres dropdb -U medicore medicore_restore_check
+          docker compose exec -T backend python -c 'import os; from pymongo import MongoClient; d=MongoClient(os.environ["MONGO_URL"])["medicore"]; d.ci_backup_probe.insert_one({"kind":"synthetic-compose-backup-check","value":42})'
+          docker compose exec -T backend python scripts/mongo_archive.py dump --database medicore --output /tmp/medicore-mongo-backup.jsonl.gz
+          docker compose exec -T backend python scripts/mongo_archive.py restore --archive /tmp/medicore-mongo-backup.jsonl.gz --target-database medicore_restore_check
+          docker compose exec -T backend python -c 'import os; from pymongo import MongoClient; d=MongoClient(os.environ["MONGO_URL"])["medicore_restore_check"]; x=d.ci_backup_probe.find_one({"kind":"synthetic-compose-backup-check"}); assert x and x["value"] == 42; print("MongoDB logical dump/restore verified")'
+          docker compose exec -T backend python -c 'import os; from pymongo import MongoClient; c=MongoClient(os.environ["MONGO_URL"]); c.drop_database("medicore_restore_check"); c["medicore"].ci_backup_probe.drop()'
       - name: Stop Compose stack
         if: always()
         run: docker compose down --volumes --remove-orphans
