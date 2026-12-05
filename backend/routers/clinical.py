@@ -25,6 +25,8 @@ async def _patient(patient_id: str, member: dict | None = None) -> dict:
     patient = await db.patients.find_one({"id": patient_id})
     if patient is None:
         raise HTTPException(status_code=404, detail="Patient not found")
+    if member is not None:
+        ensure_patient_access(member, patient)
     return patient
 
 
