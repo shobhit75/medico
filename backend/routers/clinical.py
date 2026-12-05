@@ -1,5 +1,6 @@
 """Role-protected hospital operations: prescriptions, diagnostics, admissions and billing."""
 import logging
+import re
 from datetime import datetime, timezone
 
 from fastapi import APIRouter, Depends, HTTPException
