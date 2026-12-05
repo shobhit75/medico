@@ -10,7 +10,7 @@ import { Input } from "@/components/ui/input";
 
 type Department = { id: string; name: string; code: string; description: string; active: boolean };
 type Ward = { id: string; name: string; department_id: string; department_name: string; description: string; active: boolean };
-type Bed = { id: string; ward_id: string; ward_name: string; code: string; category: string; active: boolean };
+type Bed = { id: string; ward_id: string; ward_name: string; code: string; category: string; active: boolean; occupied: boolean };
 type Availability = {
   id: string; doctor_id: string; doctor_name: string; weekday: number;
   start_time: string; end_time: string; slot_minutes: number; active: boolean;
