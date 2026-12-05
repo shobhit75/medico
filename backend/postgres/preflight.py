@@ -15,7 +15,7 @@ from typing import Any, Iterable, Mapping
 import psycopg
 from pymongo import MongoClient
 
-VALID_ROLES = {"admin", "doctor", "nurse", "front_desk", "lab_technician", "billing_officer"}
+VALID_ROLES = {"admin", "doctor", "nurse", "front_desk", "lab_technician", "billing_officer", "patient"}
 PATIENT_STATUSES = {"intake", "active", "discharged"}
 APPOINTMENT_STATUSES = {"scheduled", "checked_in", "in_consultation", "completed", "cancelled", "no_show"}
 LAB_STATUSES = {"ordered", "collected", "processing", "completed", "cancelled"}
@@ -27,6 +27,7 @@ CONSENT_SCOPES = {"treatment", "records", "interoperability", "analytics", "noti
 
 REQUIRED_COLUMNS = {
     "app_users": {"id", "external_subject", "display_name", "email", "active"},
+    "patient_account_links": {"id", "patient_id", "user_id", "linked_by", "linked_at", "revoked_at"},
     "patients": {"id", "mrn", "full_name", "date_of_birth", "sex", "phone", "email", "address", "blood_group", "allergies", "chronic_conditions", "primary_diagnosis", "urgent", "assigned_clinician", "assigned_clinician_name", "created_by", "created_by_name"},
     "appointments": {"id", "patient_id", "clinician_id", "starts_at", "ends_at", "status", "reason", "created_by_name"},
     "encounters": {"id", "patient_id", "appointment_id", "clinician_id", "started_at", "ended_at", "clinical_summary"},
@@ -50,7 +51,7 @@ REQUIRED_COLUMNS = {
 
 REQUIRED_TABLES = {
     "app_users", "roles", "user_roles", "departments", "clinicians", "patients",
-    "patient_consents", "appointments", "appointment_status_history",
+    "patient_consents", "patient_account_links", "appointments", "appointment_status_history",
     "appointment_waitlist", "encounters", "prescriptions", "prescription_items",
     "lab_orders", "lab_observations", "wards", "beds", "admissions", "invoices",
     "invoice_lines", "payments", "clinical_documents", "audit_events",
