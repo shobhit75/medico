@@ -107,7 +107,7 @@ def test_file_validation_rejects_extension_spoofing_and_invalid_payloads():
     with pytest.raises(HTTPException):
         _validate_payload("json", b"{ invalid")
     with pytest.raises(HTTPException):
-        _validate_payload("txt", b"\\xff\\xfe")
+        _validate_payload("txt", bytes([0xff, 0xfe]))
     _validate_payload("txt", b"UTF-8 clinical document")
     _validate_payload("json", b'{"ok": true}')
 
