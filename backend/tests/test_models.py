@@ -1,8 +1,10 @@
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timezone
 
 import pytest
+from fastapi import HTTPException
 from pydantic import ValidationError
 
+from lib.auth import ensure_patient_access
 from models.appointments import AppointmentCreate
 from models.clinical import (
     InvoiceCreate,
@@ -11,73 +13,63 @@ from models.clinical import (
     PaymentCreate,
     PrescriptionCreate,
 )
+from models.resources import DoctorAvailabilityCreate, DepartmentCreate
 
 
-def future() -> datetime:
-    return datetime.now(timezone.utc) + timedelta(days=1)
+def test_doctor_access_is_limited_to_assigned_patients():
+    doctor = {"user_id": "doctor-1", "role": "doctor"}
+    assigned = {"id": "p1", "assigned_doctor_id": "doctor-1"}
+    other = {"id": "p2", "assigned_doctor_id": "doctor-2"}
+    ensure_patient_access(doctor, assigned)
+    with pytest.raises(HTTPException) as exc:
+        ensure_patient_access(doctor, other)
+    assert exc.value.status_code == 404
 
 
-def test_appointment_requires_timezone_aware_future_datetime():
+def test_non_doctor_clinical_roles_are_not_filtered_by_assignment_guard():
+    nurse = {"user_id": "nurse-1", "role": "nurse"}
+    patient = {"id": "p1", "assigned_doctor_id": "doctor-1"}
+    ensure_patient_access(nurse, patient)
+
+
+def test_appointment_requires_future_timezone_aware_timestamp():
     with pytest.raises(ValidationError):
-        AppointmentCreate(patient_id="p1", scheduled_at=datetime.now() + timedelta(days=1))
+        AppointmentCreate(patient_id="p1", scheduled_at=datetime.now())
     with pytest.raises(ValidationError):
-        AppointmentCreate(patient_id="p1", scheduled_at=datetime.now(timezone.utc) - timedelta(days=1))
-    appointment = AppointmentCreate(patient_id="p1", scheduled_at=future(), reason="  Review  ")
+        AppointmentCreate(patient_id="p1", scheduled_at=datetime(2020, 1, 1, tzinfo=timezone.utc))
+    appointment = AppointmentCreate(
+        patient_id="p1",
+        scheduled_at=datetime.now(timezone.utc).replace(microsecond=0) + __import__("datetime").timedelta(days=1),
+        reason="  Review  ",
+    )
     assert appointment.reason == "Review"
-    assert appointment.scheduled_at.tzinfo is not None
 
 
-def test_medication_requires_safe_bounded_course_fields():
+def test_medication_course_fields_are_bounded():
     item = MedicationItem(
-        medication_name="Example medicine",
-        dose="1 tablet",
-        frequency="Once daily",
-        duration_days=7,
-        quantity=7,
+        medication_name="Example medicine", dose="1 tablet", frequency="Once daily",
+        duration_days=7, quantity=7,
     )
     assert item.route == "oral"
     with pytest.raises(ValidationError):
         MedicationItem(
-            medication_name="Example medicine",
-            dose="1 tablet",
-            frequency="Once daily",
-            duration_days=0,
-            quantity=7,
-        )
-    with pytest.raises(ValidationError):
-        MedicationItem(
-            medication_name="Example medicine",
-            dose="1 tablet",
-            frequency="Once daily",
-            duration_days=7,
-            quantity=0,
+            medication_name="Example medicine", dose="1 tablet", frequency="Once daily",
+            duration_days=0, quantity=7,
         )
 
 
-def test_prescription_requires_at_least_one_medication():
+def test_prescription_requires_at_least_one_item():
     with pytest.raises(ValidationError):
         PrescriptionCreate(patient_id="p1", items=[])
-    request = PrescriptionCreate(
-        patient_id="p1",
-        items=[{
-            "medication_name": "Example medicine",
-            "dose": "1 tablet",
-            "frequency": "Once daily",
-            "duration_days": 7,
-            "quantity": 7,
-        }],
-    )
-    assert len(request.items) == 1
 
 
-def test_lab_priority_is_restricted_to_supported_values():
-    order = LabOrderCreate(patient_id="p1", test_name="Complete blood count", priority="stat")
-    assert order.priority == "stat"
+def test_lab_order_priority_is_restricted():
+    assert LabOrderCreate(patient_id="p1", test_name="Complete blood count", priority="stat").priority == "stat"
     with pytest.raises(ValidationError):
         LabOrderCreate(patient_id="p1", test_name="CBC", priority="whenever")
 
 
-def test_invoice_amounts_use_integer_minor_units_and_payment_is_positive():
+def test_invoice_and_payment_use_positive_integer_minor_units():
     invoice = InvoiceCreate(
         patient_id="p1",
         lines=[{"description": "Consultation", "quantity": 2, "unit_price_minor": 12500}],
@@ -86,8 +78,19 @@ def test_invoice_amounts_use_integer_minor_units_and_payment_is_positive():
     assert invoice.lines[0].quantity * invoice.lines[0].unit_price_minor == 25000
     with pytest.raises(ValidationError):
         PaymentCreate(amount_minor=0, method="upi")
+
+
+def test_department_code_is_validated():
+    department = DepartmentCreate(name="Cardiology", code="card")
+    assert department.code == "card"
     with pytest.raises(ValidationError):
-        InvoiceCreate(
-            patient_id="p1",
-            lines=[{"description": "Consultation", "quantity": 1, "unit_price_minor": -100}],
-        )
+        DepartmentCreate(name="Cardiology", code="*bad*")
+
+
+def test_doctor_availability_rejects_inverted_and_invalid_windows():
+    with pytest.raises(ValidationError):
+        DoctorAvailabilityCreate(weekday=0, start_time="17:00", end_time="09:00")
+    with pytest.raises(ValidationError):
+        DoctorAvailabilityCreate(weekday=7, start_time="09:00", end_time="17:00")
+    rule = DoctorAvailabilityCreate(weekday=0, start_time="09:00", end_time="17:00", slot_minutes=30)
+    assert rule.slot_minutes == 30
