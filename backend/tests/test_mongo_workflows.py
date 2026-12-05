@@ -290,3 +290,90 @@ async def test_billing_lookup_and_concurrent_payments_are_atomic(api):
     assert lookup_audit is not None
     assert "query_length" in lookup_audit["details"]
     assert patient["id"] not in str(lookup_audit["details"])
+
+
+@pytest.mark.asyncio(loop_scope="module")
+async def test_concurrent_appointment_requests_cannot_double_book_one_clinician_slot(api, monkeypatch):
+    http, set_member = api
+    doctor_id = f"doctor-{uuid.uuid4()}"
+    await seed_doctor(doctor_id)
+    patient_one = await create_patient(http, set_member, doctor_id)
+    patient_two = await create_patient(http, set_member, doctor_id)
+    scheduled_at = (datetime.now(timezone.utc) + timedelta(days=12)).replace(
+        second=0, microsecond=0
+    )
+    set_member("doctor", doctor_id)
+
+    # Force both requests past the read-only conflict check before either
+    # request can compete for the atomic MongoDB slot reservation.
+    from routers import appointments as appointment_router
+    original_check = appointment_router._check_slot
+    barrier = asyncio.Barrier(2)
+
+    async def synchronized_check(*args, **kwargs):
+        slot_minutes = await original_check(*args, **kwargs)
+        await barrier.wait()
+        return slot_minutes
+
+    monkeypatch.setattr(appointment_router, "_check_slot", synchronized_check)
+
+    async def book(patient_id: str):
+        return await http.post("/api/appointments", json={
+            "patient_id": patient_id,
+            "doctor_id": doctor_id,
+            "scheduled_at": scheduled_at.isoformat(),
+            "reason": "Concurrent synthetic booking",
+        })
+
+    responses = await asyncio.gather(
+        book(patient_one["id"]), book(patient_two["id"])
+    )
+    assert sorted(response.status_code for response in responses) == [201, 409], [
+        (response.status_code, response.text) for response in responses
+    ]
+    accepted = next(response.json() for response in responses if response.status_code == 201)
+    active = await db.appointments.find({
+        "doctor_id": doctor_id,
+        "status": {"$in": ["scheduled", "checked_in", "in_consultation"]},
+    }).to_list(10)
+    assert len([row for row in active if row["id"] == accepted["id"]]) == 1
+    assert len(active) == 1
+
+
+@pytest.mark.asyncio(loop_scope="module")
+async def test_cancelled_appointment_releases_clinician_slot(api):
+    http, set_member = api
+    doctor_id = f"doctor-{uuid.uuid4()}"
+    await seed_doctor(doctor_id)
+    first_patient = await create_patient(http, set_member, doctor_id)
+    second_patient = await create_patient(http, set_member, doctor_id)
+    scheduled_at = (datetime.now(timezone.utc) + timedelta(days=14)).replace(
+        second=0, microsecond=0
+    )
+    set_member("doctor", doctor_id)
+    first = await http.post("/api/appointments", json={
+        "patient_id": first_patient["id"],
+        "doctor_id": doctor_id,
+        "scheduled_at": scheduled_at.isoformat(),
+        "reason": "Synthetic first booking",
+    })
+    assert first.status_code == 201, first.text
+
+    cancelled = await http.post(
+        f"/api/appointments/{first.json()['id']}/status",
+        json={"to_status": "cancelled"},
+    )
+    assert cancelled.status_code == 200, cancelled.text
+
+    replacement = await http.post("/api/appointments", json={
+        "patient_id": second_patient["id"],
+        "doctor_id": doctor_id,
+        "scheduled_at": scheduled_at.isoformat(),
+        "reason": "Synthetic replacement booking",
+    })
+    assert replacement.status_code == 201, replacement.text
+    remaining = await db.appointment_slot_locks.count_documents({
+        "doctor_id": doctor_id,
+        "reservations.appointment_id": first.json()["id"],
+    })
+    assert remaining == 0

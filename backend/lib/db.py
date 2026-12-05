@@ -30,6 +30,13 @@ INDEXES: dict[str, list[IndexModel]] = {
         IndexModel([("doctor_id", ASCENDING), ("scheduled_at", ASCENDING)], name="doctor_sched"),
         IndexModel([("status", ASCENDING), ("scheduled_at", ASCENDING)], name="status_sched"),
     ],
+    "appointment_slot_locks": [
+        IndexModel(
+            [("doctor_id", ASCENDING), ("local_date", ASCENDING)],
+            name="doctor_day",
+            unique=True,
+        ),
+    ],
     "appointment_waitlist": [
         IndexModel([("id", ASCENDING)], name="id", unique=True),
         IndexModel([("status", ASCENDING), ("priority_rank", DESCENDING), ("created_at", ASCENDING)], name="waitlist_queue"),

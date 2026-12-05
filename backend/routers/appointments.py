@@ -7,6 +7,7 @@ from zoneinfo import ZoneInfo
 from fastapi import APIRouter, Depends, HTTPException
 from pydantic import BaseModel, field_validator
 from pymongo import ReturnDocument
+from pymongo.errors import DuplicateKeyError
 
 from lib.auth import current_member, ensure_patient_access
 from lib.db import db
@@ -67,9 +68,9 @@ async def _validate_doctor(doctor_id: str) -> str:
     return doctor.get("name", "")
 
 
-async def _check_slot(doctor_id: str, scheduled_at: datetime, exclude_id: str | None = None) -> None:
+async def _check_slot(doctor_id: str, scheduled_at: datetime, exclude_id: str | None = None) -> int:
     if not doctor_id:
-        return
+        return 30
 
     # A doctor's configured weekly schedule is authoritative once at least one day
     # has been configured. Doctors without any saved rules retain legacy scheduling.
@@ -93,6 +94,9 @@ async def _check_slot(doctor_id: str, scheduled_at: datetime, exclude_id: str | 
         if (start_of_day - opening) % slot_minutes != 0:
             raise HTTPException(status_code=409, detail=f"Appointment must start on a {slot_minutes}-minute schedule boundary")
 
+    # This read-only check gives a fast, clear conflict response for existing
+    # appointment documents. The reservation collection below is the atomic
+    # concurrency boundary across API workers.
     query = {
         "doctor_id": doctor_id,
         "scheduled_at": {
@@ -105,6 +109,127 @@ async def _check_slot(doctor_id: str, scheduled_at: datetime, exclude_id: str | 
         query["id"] = {"$ne": exclude_id}
     if await db.appointments.find_one(query, {"_id": 0, "id": 1}):
         raise HTTPException(status_code=409, detail="Clinician already has an appointment in this time slot")
+    return slot_minutes
+
+
+async def _release_slot_reservations(
+    doctor_id: str,
+    appointment_id: str,
+    reservation_id: str | None = None,
+    keep_reservation_id: str | None = None,
+) -> None:
+    """Release reservations for an appointment; optionally keep its new rescheduled slot."""
+    if not doctor_id:
+        return
+
+    query = {
+        "doctor_id": doctor_id,
+        "reservations": {"$elemMatch": {"appointment_id": appointment_id}},
+    }
+    async for lock in db.appointment_slot_locks.find(query, {"_id": 1}):
+        criteria: dict = {"appointment_id": appointment_id}
+        if reservation_id:
+            criteria["reservation_id"] = reservation_id
+        elif keep_reservation_id:
+            criteria["reservation_id"] = {"$ne": keep_reservation_id}
+        await db.appointment_slot_locks.update_one(
+            {"_id": lock["_id"]},
+            {"$pull": {"reservations": criteria}, "$set": {"updated_at": datetime.now(timezone.utc)}},
+        )
+        await db.appointment_slot_locks.delete_one(
+            {"_id": lock["_id"], "reservations": {"$size": 0}}
+        )
+
+
+async def _reserve_slot(
+    doctor_id: str,
+    appointment_id: str,
+    scheduled_at: datetime,
+    slot_minutes: int,
+    ignore_appointment_id: str | None = None,
+) -> str | None:
+    """Atomically reserve a clinician interval in per-day MongoDB lock documents.
+
+    A single MongoDB document update is atomic. The predicate excludes any
+    overlapping reservation, and the unique day-document key elects one winner
+    when concurrent requests try to create the first reservation for that day.
+    """
+    if not doctor_id:
+        return None
+
+    zone = ZoneInfo(os.getenv("APP_TZ", "Asia/Kolkata"))
+    start_utc = scheduled_at.astimezone(timezone.utc)
+    end_utc = start_utc + timedelta(minutes=slot_minutes)
+    last_instant = end_utc - timedelta(microseconds=1)
+    first_day = start_utc.astimezone(zone).date()
+    last_day = last_instant.astimezone(zone).date()
+    local_days = []
+    day = first_day
+    while day <= last_day:
+        local_days.append(day)
+        day += timedelta(days=1)
+
+    reservation_id = str(uuid.uuid4())
+    reservation = {
+        "reservation_id": reservation_id,
+        "appointment_id": appointment_id,
+        "start_at": start_utc,
+        "end_at": end_utc,
+    }
+
+    try:
+        for local_day in local_days:
+            lock_id = f"{doctor_id}:{local_day.isoformat()}"
+            overlap: dict = {
+                "start_at": {"$lt": end_utc},
+                "end_at": {"$gt": start_utc},
+            }
+            if ignore_appointment_id:
+                overlap["appointment_id"] = {"$ne": ignore_appointment_id}
+            predicate = {
+                "_id": lock_id,
+                "reservations": {"$not": {"$elemMatch": overlap}},
+            }
+            update = {
+                "$push": {"reservations": reservation},
+                "$set": {"updated_at": datetime.now(timezone.utc)},
+                "$setOnInsert": {
+                    "doctor_id": doctor_id,
+                    "local_date": local_day.isoformat(),
+                },
+            }
+            try:
+                result = await db.appointment_slot_locks.update_one(
+                    predicate, update, upsert=True
+                )
+            except DuplicateKeyError:
+                # Another worker created the day document after this worker's
+                # upsert filter found no match. Retry against the existing doc.
+                result = await db.appointment_slot_locks.update_one(
+                    predicate, update, upsert=False
+                )
+            if result.modified_count != 1 and result.upserted_id is None:
+                raise HTTPException(
+                    status_code=409,
+                    detail="Clinician already has an appointment in this time slot",
+                )
+        return reservation_id
+    except Exception:
+        # If a cross-midnight slot reserved one day before colliding on the
+        # next, release its partial reservation before returning the error.
+        await _release_slot_reservations(
+            doctor_id, appointment_id, reservation_id=reservation_id
+        )
+        raise
+
+
+def _same_instant(left: datetime, right: datetime) -> bool:
+    """Compare aware/naive stored Mongo UTC datetimes by their actual instant."""
+    if left.tzinfo is None or left.utcoffset() is None:
+        left = left.replace(tzinfo=timezone.utc)
+    if right.tzinfo is None or right.utcoffset() is None:
+        right = right.replace(tzinfo=timezone.utc)
+    return left.astimezone(timezone.utc) == right.astimezone(timezone.utc)
 
 
 @router.get("/appointments", response_model=list[Appointment])
@@ -158,13 +283,23 @@ async def create_appointment(body: AppointmentCreate, member: dict = Depends(cur
             raise HTTPException(status_code=403, detail="Doctors can only book their own appointments")
         doctor_id = member["user_id"]
     doctor_name = await _validate_doctor(doctor_id)
-    await _check_slot(doctor_id, body.scheduled_at)
+    slot_minutes = await _check_slot(doctor_id, body.scheduled_at)
     appt = Appointment(
         patient_id=body.patient_id, patient_name=patient.get("full_name", ""),
         doctor_id=doctor_id, doctor_name=doctor_name, scheduled_at=body.scheduled_at,
         reason=body.reason, created_by=member["user_id"], created_by_name=member.get("name", ""),
     )
-    await db.appointments.insert_one(appt.model_dump())
+    reservation_id = await _reserve_slot(
+        doctor_id, appt.id, appt.scheduled_at, slot_minutes
+    )
+    try:
+        await db.appointments.insert_one(appt.model_dump())
+    except Exception:
+        if reservation_id:
+            await _release_slot_reservations(
+                doctor_id, appt.id, reservation_id=reservation_id
+            )
+        raise
     await add_appointment_event(
         appt.model_dump(),
         f"Appointment scheduled for {appt.scheduled_at.astimezone(timezone.utc):%d %b %Y, %H:%M UTC}",
@@ -219,6 +354,8 @@ async def change_appointment_status(
     if updated_doc is None:
         raise HTTPException(status_code=409, detail="Appointment changed; refresh and retry")
     updated = dict(updated_doc)
+    if body.to_status in {"completed", "cancelled", "no_show"}:
+        await _release_slot_reservations(appt.get("doctor_id", ""), appt_id)
     await db.audit_logs.insert_one({
         "actor_id": member["user_id"], "actor_name": member.get("name", ""),
         "actor_role": member.get("role", ""), "action": body.to_status, "entity": "appointment",
@@ -258,14 +395,28 @@ async def reschedule_appointment(
     appt = await _appt_or_404(appt_id, member)
     if appt["status"] in ("completed", "cancelled", "no_show"):
         raise HTTPException(status_code=409, detail=f"Cannot reschedule a {APPT_LABELS[appt['status']].lower()} appointment")
-    await _check_slot(appt.get("doctor_id", ""), body.scheduled_at, exclude_id=appt_id)
+    if _same_instant(appt["scheduled_at"], body.scheduled_at):
+        return Appointment(**appt)
+    doctor_id = appt.get("doctor_id", "")
+    slot_minutes = await _check_slot(doctor_id, body.scheduled_at, exclude_id=appt_id)
+    new_reservation_id = await _reserve_slot(
+        doctor_id, appt_id, body.scheduled_at, slot_minutes,
+        ignore_appointment_id=appt_id,
+    )
     result = await db.appointments.find_one_and_update(
-        {"id": appt_id, "status": appt["status"]},
+        {"id": appt_id, "status": appt["status"], "scheduled_at": appt["scheduled_at"]},
         {"$set": {"scheduled_at": body.scheduled_at}},
         return_document=ReturnDocument.AFTER,
     )
     if result is None:
+        if new_reservation_id:
+            await _release_slot_reservations(
+                doctor_id, appt_id, reservation_id=new_reservation_id
+            )
         raise HTTPException(status_code=409, detail="Appointment changed; refresh and retry")
+    await _release_slot_reservations(
+        doctor_id, appt_id, keep_reservation_id=new_reservation_id
+    )
     updated = dict(result)
     await db.audit_logs.insert_one({
         "actor_id": member["user_id"], "actor_name": member.get("name", ""),
