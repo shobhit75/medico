@@ -94,7 +94,7 @@ export default function Dashboard() {
         <Card className="lg:col-span-2">
           <CardHeader>
             <CardTitle>Today's schedule</CardTitle>
-            <CardDescription>Consultations and reviews for today, in order of time (UTC).</CardDescription>
+            <CardDescription>Consultations and reviews for today. Times are shown in your device's local timezone.</CardDescription>
           </CardHeader>
           <CardContent className="space-y-2" data-testid="today-schedule">
             {isError && <p className="py-6 text-center text-sm text-muted-foreground">Live schedule unavailable — the workspace shell still works.</p>}
