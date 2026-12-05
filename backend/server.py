@@ -54,10 +54,6 @@ app = FastAPI(
     lifespan=lifespan,
 )
 api_router = APIRouter(prefix="/api")
-for router in (
-    patients_router, appointments_router, files_router, ai_router, users_router, clinical_router, resources_router, operations_router, notifications_router,
-):
-    api_router.include_router(router)
 
 
 @api_router.get("/")
@@ -81,6 +77,11 @@ async def readiness():
 
 app.include_router(clerk_router)
 app.include_router(api_router)
+for router in (
+    patients_router, appointments_router, files_router, ai_router, users_router,
+    clinical_router, resources_router, operations_router, notifications_router,
+):
+    app.include_router(router)
 
 
 @app.get("/healthz")
