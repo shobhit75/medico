@@ -173,12 +173,12 @@ postgresTest("records idempotent invoice payments exactly once and prevents over
     expect(overpayment.status).toBe(409);
 
     const persisted = await pool.query(
-      "SELECT count(*)::int AS payment_count, sum(amount_minor)::bigint AS paid FROM payments WHERE invoice_id=$1::uuid",
+      "SELECT count(*)::int AS payment_count, COALESCE(sum(amount_minor),0)::bigint AS paid FROM payments WHERE invoice_id=$1::uuid",
       [created.id],
     );
     expect(persisted.rows[0]).toMatchObject({
       payment_count: 2,
-      paid: "5000",
+      paid: 5000,
     });
   } finally {
     await pool.query(
