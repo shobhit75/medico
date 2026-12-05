@@ -117,7 +117,7 @@ async def upload_file(
         raise HTTPException(status_code=413, detail="File is too large (20 MB limit)")
     if not data:
         raise HTTPException(status_code=422, detail="The selected file is empty")
-    _validate_payload(ext, data)
+    await run_in_threadpool(_validate_payload, ext, data)
     content_type = expected_type
     path = f"{APP_NAME}/patients/{patient_id}/{uuid.uuid4()}.{ext}"
     result = await run_in_threadpool(put_object, path, data, content_type)
