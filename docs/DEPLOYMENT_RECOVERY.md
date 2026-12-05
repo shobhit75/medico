@@ -40,7 +40,7 @@ pg_dump "$DATABASE_URL" --format=custom --file=medicore-relational.dump
 pg_restore --list medicore-relational.dump
 ```
 
-Protect backups with encryption and restricted access before moving them off-host. Record backup time, checksum, retention, restore destination and operator. A restore is not proven until it is performed in an isolated environment and application consistency is checked. The commands above are templates; no backup/restore drill has yet been executed by this repository workflow.
+Protect backups with encryption and restricted access before moving them off-host. Record backup time, checksum, retention, restore destination and operator. A restore is not proven until it is performed in an isolated environment and application consistency is checked. The commands above are templates; production backup and recovery still require an owner-run drill.
 
 ## Rollback
 
@@ -49,10 +49,10 @@ Protect backups with encryption and restricted access before moving them off-hos
 3. Do not automatically reverse destructive clinical migrations. Restore from a verified backup or deploy a forward-fix migration under review.
 4. Reconcile any writes made during the failed release before reopening service.
 
+## Automated recovery evidence
 
-## Automated backup/restore evidence
+CI verifies both data stores with synthetic fixtures:
+- PostgreSQL assessment schema: custom-format dump, restore to a fresh database, verify all eight migration records.
+- MongoDB runtime store: stream a BSON Extended JSON logical archive, restore to a fresh database, and verify a synthetic marker.
 
-CI verifies the PostgreSQL assessment schema can be dumped in custom format, restored into an isolated empty database, and queried for both applied migration records. This is a repeatable database-engine smoke test using synthetic schema data. It does not prove backup completeness for the live MongoDB application store, off-site retention, encryption-key recovery, point-in-time recovery, RPO/RTO targets or a production disaster-recovery drill.
-
-
-The PostgreSQL development schema now includes tables for user notifications, patient timeline events and weekly clinician availability. The MongoDB application runtime remains active; the target schema does not imply a live-data migration.
+These are repeatable development-environment smoke tests. They do not prove backup encryption, off-site retention, MongoDB users/roles or cluster configuration recovery, oplog/point-in-time recovery, RPO/RTO targets or a production disaster-recovery drill.
