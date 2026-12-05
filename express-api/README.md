@@ -58,6 +58,11 @@ The default port is `8002`. In Docker Compose, the service is available only on 
 - `GET /api/encounters`
 - `GET /api/encounters/:encounterId`
 - `PATCH /api/encounters/:encounterId/summary`
+- `GET /api/wards`
+- `GET /api/beds`
+- `GET /api/admissions`
+- `POST /api/admissions`
+- `POST /api/admissions/:admissionId/discharge`
 - `GET /api/encounters`
 - `GET /api/encounters/:encounterId`
 - `PATCH /api/encounters/:encounterId/summary`
@@ -85,4 +90,4 @@ npm start
 - PostgreSQL is the system-of-record target for the new Express service.
 - No automatic MongoDB data import or runtime cutover is performed here.
 - Migrations `009_patient_account_links.sql` and `010_patient_link_role_fk.sql` add the Patient role, a historical, revocable one-to-one patient/account link table, and a foreign key requiring linked accounts to hold the Patient role. This is schema-only: no self-service linking, portal endpoints, or patient access is enabled until identity proofing, consent, audit and patient-scope tests are implemented. Migrations `011_waitlist_appointment_unique.sql` ensures one appointment cannot fulfil multiple wait-list entries; `012_lab_order_author_staff_fk.sql` allows authorized staff to author laboratory requests; `013_lab_observation_author.sql` stores the authenticated observer; and `014_lab_order_updated_at.sql` tracks order updates.
-- Prescriptions, lab orders/structured observations and consultation encounters now have PostgreSQL-backed endpoints. Starting an appointment consultation creates the linked encounter; completing the appointment closes it in the same transaction. Admissions/bed management, billing, consent workflows, FHIR, document storage, notifications and analytics are still not fully migrated from the existing FastAPI service.
+- Prescriptions, lab orders/structured observations, consultation encounters and ward/bed/admission workflows now have PostgreSQL-backed endpoints. Admission creation locks patient and bed rows, and the schema prevents one patient or bed from having multiple active admissions. Discharge releases the bed for readmission. Starting an appointment consultation creates the linked encounter; completing the appointment closes it in the same transaction. Admissions/bed management, billing, consent workflows, FHIR, document storage, notifications and analytics are still not fully migrated from the existing FastAPI service.
