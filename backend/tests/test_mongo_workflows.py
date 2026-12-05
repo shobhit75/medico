@@ -114,6 +114,20 @@ async def test_patient_assignment_and_doctor_idor_boundary(api):
     denied = await http.get(f"/api/patients/{patient['id']}")
     assert denied.status_code == 404
     assert denied.json()["detail"] == "Patient not found"
+    assert patient["id"] not in denied.text
+    denial_event = await db.audit_logs.find_one({
+        "actor_id": doctor_b,
+        "action": "access_denied",
+        "entity": "patient",
+        "entity_id": "patient_scope_guard",
+    })
+    assert denial_event is not None
+    assert denial_event["details"] == {
+        "reason": "assigned_patient_scope_mismatch",
+        "route": "patient_record",
+    }
+    assert patient["id"] not in str(denial_event["details"])
+    assert patient["mrn"] not in str(denial_event["details"])
 
 
 @pytest.mark.asyncio(loop_scope="module")

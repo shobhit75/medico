@@ -52,6 +52,20 @@ async def _patient_or_404(patient_id: str, member: dict | None = None) -> dict:
     patient = await db.patients.find_one({"id": patient_id})
     if not patient:
         raise HTTPException(status_code=404, detail="Patient not found")
+    if member is not None and member.get("role") == "doctor" and patient.get("assigned_doctor_id") != member.get("user_id"):
+        # Record a denied cross-patient lookup without persisting the target ID,
+        # MRN, name or any clinical content in the security event.
+        await db.audit_logs.insert_one({
+            "actor_id": member.get("user_id", ""),
+            "actor_name": member.get("name", ""),
+            "actor_role": member.get("role", ""),
+            "action": "access_denied",
+            "entity": "patient",
+            "entity_id": "patient_scope_guard",
+            "details": {"reason": "assigned_patient_scope_mismatch", "route": "patient_record"},
+            "created_at": datetime.now(timezone.utc),
+        })
+        raise HTTPException(status_code=404, detail="Patient not found")
     if member is not None:
         ensure_patient_access(member, patient)
     return patient
