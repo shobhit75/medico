@@ -4,6 +4,7 @@ import os
 import requests
 from fastapi import Depends, HTTPException
 from pymongo import ReturnDocument
+from starlette.concurrency import run_in_threadpool
 
 try:
     from clerk_auth import require_user
@@ -52,7 +53,7 @@ async def current_member(user: dict = Depends(require_user)) -> dict:
     if member is None or not member.get("role"):
         name, email, is_admin = "", "", False
         try:
-            clerk_record = _clerk_user(uid)
+            clerk_record = await run_in_threadpool(_clerk_user, uid)
             email = next((e["email_address"] for e in clerk_record.get("email_addresses", [])), "")
             name = " ".join(filter(None, [clerk_record.get("first_name"), clerk_record.get("last_name")])).strip() or email
             is_admin = _is_admin_email(clerk_record)
