@@ -11,7 +11,7 @@ import { Badge } from "@/components/ui/badge";
 
 interface NavItem { to: string; label: string; icon: LucideIcon; end?: boolean; adminOnly?: boolean; roles?: StaffRole[]; }
 const ITEMS: NavItem[] = [
-  { to: "/", label: "Dashboard", icon: LayoutDashboard, end: true },
+  { to: "/", label: "Dashboard", icon: LayoutDashboard, end: true, roles: ["admin", "doctor", "nurse", "front_desk"] },
   { to: "/patients", label: "Patients", icon: Users, roles: ["admin", "doctor", "nurse", "front_desk"] },
   { to: "/appointments", label: "Appointments", icon: CalendarDays, roles: ["admin", "doctor", "nurse", "front_desk"] },
   { to: "/documents", label: "Documents", icon: FileText, roles: ["admin", "doctor", "nurse", "front_desk"] },

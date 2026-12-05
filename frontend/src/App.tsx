@@ -30,6 +30,29 @@ const ALL_ROLES: StaffRole[] = ["admin", "doctor", "nurse", "front_desk", "lab_t
 const PATIENT_ROLES: StaffRole[] = ["admin", "doctor", "nurse", "front_desk"];
 const CLINICAL_ROLES: StaffRole[] = ["admin", "doctor", "nurse"];
 const REPORT_ROLES: StaffRole[] = ["admin", "doctor", "nurse", "front_desk"];
+const DASHBOARD_ROLES: StaffRole[] = ["admin", "doctor", "nurse", "front_desk"];
+
+function HomeRoute() {
+  const { data: member, isPending, isError } = useQuery({
+    queryKey: ["me"],
+    queryFn: () => apiGet<Member>("/me"),
+    retry: false,
+    staleTime: 60_000,
+  });
+
+  if (isPending) {
+    return <div className="grid min-h-48 place-items-center text-sm text-muted-foreground">Verifying workspace access…</div>;
+  }
+  if (isError || !member) {
+    return <div role="alert" className="rounded-lg border p-4 text-sm text-muted-foreground">
+      MediCore could not verify your staff role. Refresh the page or sign in again.
+    </div>;
+  }
+  if (!DASHBOARD_ROLES.includes(member.role)) {
+    return <Navigate to="/clinical" replace />;
+  }
+  return <Page component={Dashboard} />;
+}
 
 function RoleGuard({ roles, children }: { roles: StaffRole[]; children: ReactNode }) {
   const location = useLocation();
@@ -60,7 +83,7 @@ export default function App() {
       <Route path="/sign-in/*" element={<div className="grid min-h-svh place-items-center"><SignIn /></div>} />
       <Route path="/sign-up/*" element={<div className="grid min-h-svh place-items-center"><SignUp /></div>} />
       <Route element={<><Show when="signed-in"><AppLayout /></Show><Show when="signed-out"><RedirectToSignIn /></Show></>}>
-        <Route index element={<Page component={Dashboard} />} />
+        <Route index element={<HomeRoute />} />
         <Route path="patients" element={<RoleGuard roles={PATIENT_ROLES}><Page component={Patients} /></RoleGuard>} />
         <Route path="patients/:patientId" element={<RoleGuard roles={PATIENT_ROLES}><Page component={PatientDetail} /></RoleGuard>} />
         <Route path="appointments" element={<RoleGuard roles={PATIENT_ROLES}><Page component={Appointments} /></RoleGuard>} />
