@@ -1,0 +1,194 @@
+# MediCore
+
+Hospital, appointment and patient-care management workspace built with React, TypeScript, Vite, FastAPI, MongoDB and Clerk.
+
+> **Clinical safety notice:** This repository is an educational/development application, not a certified electronic health record or medical device. Do not use it for real patient care or production PHI until your organisation completes a jurisdiction-specific privacy, security, clinical safety, threat-model and legal review. The AI panel is decision support only and must never replace a qualified clinician.
+
+## Current capabilities
+
+- Clerk sign-in/sign-up and backend-verified session tokens.
+- Staff roles: administrator, doctor, nurse and front desk.
+- Patient registration, registry search/filtering, patient details, clinical notes and status transitions.
+- Appointment booking, check-in, consultation lifecycle, cancellation, rescheduling, clinician ownership checks and 30-minute conflict checking.
+- Patient documents stored through the configured object-storage integration and served through authenticated backend downloads.
+- Patient-scoped AI chat, record summary and document extraction when an LLM integration is configured.
+- Prescriptions with structured medication instructions and clinician-only issue/discontinue operations.
+- Laboratory orders with priority, specimen, result summary and validated status transitions.
+- Inpatient admissions with active patient and bed collision checks and doctor/admin discharge.
+- Invoices with integer minor-unit amounts, issue workflow, payment recording and concurrency-safe balance updates. This is a ledger record, not a payment gateway; no card data is collected.
+- Append-only audit entries for the new prescriptions, laboratory, admissions and billing operations.
+- Liveness/readiness endpoints, Mongo indexes, typed frontend API and test scaffolding.
+
+## Repository layout
+
+```text
+backend/
+  clerk_auth.py
+  server.py
+  lib/                 # Mongo, role checks and notifications
+  models/              # Pydantic API/data models
+  routers/             # FastAPI route modules
+  tests/               # backend tests
+frontend/
+  src/
+    components/
+    pages/
+    lib/
+tests/                 # Playwright end-to-end test harness
+```
+
+## Requirements
+
+- Node.js 20.19+ or 22.12+ (Vite 8 requirement)
+- npm
+- Python 3.11+
+- MongoDB 6+ (local or managed)
+- Clerk application keys for interactive sign-in
+- Optional: object storage, transactional email and LLM provider credentials
+
+## Local setup (Windows PowerShell)
+
+Open two PowerShell terminals from the repository root.
+
+### 1. Backend
+
+```powershell
+cd backend
+py -3.11 -m venv .venv
+.\.venv\Scripts\Activate.ps1
+python -m pip install --upgrade pip
+pip install -r requirements.txt
+Copy-Item .env.example .env
+notepad .env
+```
+
+Set `MONGO_URL`, `DB_NAME`, `CLERK_PUBLISHABLE_KEY`, `CLERK_SECRET_KEY` and `ADMIN_EMAIL` in `backend/.env`. Ensure MongoDB is running. The first verified email in `ADMIN_EMAIL` receives the administrator role on first sign-in.
+
+Start the API from **inside the backend directory** (imports are relative to this working directory):
+
+```powershell
+python -m uvicorn server:app --reload --host 127.0.0.1 --port 8001
+```
+
+Verify:
+- http://127.0.0.1:8001/healthz
+- http://127.0.0.1:8001/api/health/live
+- http://127.0.0.1:8001/api/health/ready
+- http://127.0.0.1:8001/docs
+
+The readiness endpoint reports 503 until MongoDB is reachable. Liveness does not require MongoDB.
+
+### 2. Frontend
+
+```powershell
+cd frontend
+npm ci
+npm run dev
+```
+
+Open http://localhost:3000. Vite forwards `/api` requests to `http://localhost:8001`.
+
+### 3. Optional seeded demonstration data
+
+Only run against a dedicated development database. The seed command creates fictional examples and exits if any patient record already exists.
+
+```powershell
+cd backend
+python seed.py
+```
+
+Do not seed a production database.
+
+## API overview
+
+All endpoints below are under `/api` and require a valid Clerk session unless explicitly marked health.
+
+| Area | Routes | Access |
+|---|---|---|
+| Session/staff | `GET /me`, `GET /staff`, `GET /users`, `PATCH /users/{id}/role` | Signed-in staff; role changes admin-only |
+| Patients | `GET/POST /patients`, `GET/PATCH /patients/{id}`, status, notes, events | Role-checked |
+| Appointments | `GET/POST /appointments`, status and reschedule actions | Role-checked; doctors limited to their own schedule |
+| Documents | Patient files, `GET /files`, download and delete | Authenticated |
+| Prescriptions | `GET/POST /prescriptions`, discontinue | Clinical read; doctor/admin write |
+| Diagnostics | `GET/POST /lab-orders`, `PATCH /lab-orders/{id}` | Clinical staff |
+| Admissions | `GET/POST /admissions`, discharge | Clinical staff; doctor/admin discharge |
+| Billing | `GET/POST /invoices`, issue and payments | Admin/front desk |
+| AI | Patient AI stream and message history | Admin/doctor/nurse; integration required |
+| Health | `GET /health/live`, `GET /health/ready` | Public operational probes |
+
+Amounts are integer minor units (for INR, paise); convert for display using the invoice currency. Never accept PAN/CVV or store payment credentials. Payment records describe payments recorded by staff; they do not charge a card or UPI handle.
+
+## Roles
+
+| Role | Intended responsibility |
+|---|---|
+| Administrator | Staff access, clinical operations and billing |
+| Doctor | Assigned consultations, clinical notes, prescriptions, orders and care decisions |
+| Nurse | Patient care notes, check-in, diagnostics and admission operations |
+| Front desk | Patient intake, appointment scheduling, invoicing and payment recording |
+
+The frontend hides actions for usability, but the FastAPI backend is the enforcement boundary. Add a dedicated role-scope review before production; current permissions are a baseline, not a formal healthcare access-control certification.
+
+## Tests and quality gates
+
+Backend:
+```powershell
+cd backend
+pytest -n 0
+```
+
+Frontend:
+```powershell
+cd frontend
+npm ci
+npm run typecheck
+npm run lint
+npm run build
+```
+
+End-to-end harness (from `tests`):
+```powershell
+cd tests
+npm install
+npx playwright install chromium
+npx playwright test --project=desktop
+```
+
+The end-to-end tests require the backend, MongoDB, Clerk test credentials and frontend dev server to be configured. Do not treat skipped tests as passing.
+
+## Assessment coverage plan
+
+The assessment PDF currently available in the project conversation contains only its cover page, which identifies an advanced project, 15 mandatory practical assessments, and a working implementation/tests/documentation/demo submission standard. Its individual 15 exercise specifications are not present in that one-page file. The following is a project coverage map, **not a claim that it reproduces the assessor's exact 15 tasks**:
+
+1. Authentication and verified sessions
+2. Staff roles and access control
+3. Patient intake and registry
+4. Patient demographics and record updates
+5. Clinical notes and timeline
+6. Appointment booking and lifecycle
+7. Clinician availability/conflict prevention
+8. Prescriptions
+9. Laboratory orders and results
+10. Admissions, wards and bed assignment
+11. Billing, invoices and payments ledger
+12. Document storage and retrieval
+13. Notifications and AI-assisted workflows
+14. Audit trail, validation and security controls
+15. Unit/integration/E2E tests, deployment documentation and demo
+
+## Production readiness checklist (not yet certified)
+
+- Complete the actual assessment's full 15 exercise instructions and acceptance criteria.
+- Add threat modelling, independent security review, rate limiting, CSRF strategy, secrets rotation, backup/restore drills and retention/deletion policy.
+- Configure database encryption, private networking, least-privilege DB users and point-in-time recovery.
+- Review every clinical data read/write against the hospital's policies and applicable law.
+- Add immutable/tamper-evident audit storage and audited access to clinical records.
+- Connect a real payment processor only via hosted/tokenized checkout; do not collect card data in this app.
+- Add clinician sign-off, prescription validation, medication catalog/formulary and jurisdictional rules before prescribing workflows are used clinically.
+- Add bed/ward master data, scheduling calendars, laboratory integrations and workflow-specific E2E tests.
+- Run dependency, SAST, DAST and accessibility scans; publish test reports and deployment evidence.
+- Deploy to a compliant environment with monitored backups, incident response and operational runbooks.
+
+## Environment and secrets
+
+`backend/.env.example` is safe to commit. Never commit `backend/.env`, API keys, database URLs with credentials, Clerk secret keys or real patient data. Rotate any credential that was accidentally committed or shared.
