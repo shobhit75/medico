@@ -377,3 +377,45 @@ def test_patient_portal_links_enforce_one_active_patient_and_user():
                 conn.execute("DELETE FROM user_roles WHERE user_id IN (%s,%s)", (user_a, user_b))
                 conn.execute("DELETE FROM app_users WHERE id IN (%s,%s)", (user_a, user_b))
 
+
+def test_one_appointment_cannot_fulfil_multiple_waitlist_entries():
+    patient_id = uuid.uuid4()
+    appointment_id = uuid.uuid4()
+    waitlist_a, waitlist_b = uuid.uuid4(), uuid.uuid4()
+    mrn = f"TEST-{uuid.uuid4().hex[:12]}"
+    starts_at = datetime.now(timezone.utc).replace(microsecond=0) + timedelta(days=3)
+
+    with psycopg.connect(DATABASE_URL, autocommit=True) as conn:
+        try:
+            with conn.transaction():
+                conn.execute(
+                    "INSERT INTO patients(id,mrn,full_name,date_of_birth,sex) "
+                    "VALUES(%s,%s,%s,%s,%s)",
+                    (patient_id, mrn, "CI Waitlist Patient", "1990-01-01", "unknown"),
+                )
+                conn.execute(
+                    "INSERT INTO appointments(id,patient_id,starts_at,ends_at,status) "
+                    "VALUES(%s,%s,%s,%s,'scheduled')",
+                    (appointment_id, patient_id, starts_at, starts_at + timedelta(minutes=30)),
+                )
+                conn.execute(
+                    "INSERT INTO appointment_waitlist(id,patient_id,requested_from,requested_until,status,appointment_id) "
+                    "VALUES(%s,%s,%s,%s,'booked',%s)",
+                    (waitlist_a, patient_id, starts_at, starts_at + timedelta(hours=1), appointment_id),
+                )
+                with pytest.raises(UniqueViolation):
+                    with conn.transaction():
+                        conn.execute(
+                            "INSERT INTO appointment_waitlist(id,patient_id,requested_from,requested_until,status,appointment_id) "
+                            "VALUES(%s,%s,%s,%s,'booked',%s)",
+                            (waitlist_b, patient_id, starts_at, starts_at + timedelta(hours=1), appointment_id),
+                        )
+        finally:
+            with conn.transaction():
+                conn.execute(
+                    "DELETE FROM appointment_waitlist WHERE id IN (%s,%s)",
+                    (waitlist_a, waitlist_b),
+                )
+                conn.execute("DELETE FROM appointments WHERE id=%s", (appointment_id,))
+                conn.execute("DELETE FROM patients WHERE id=%s", (patient_id,))
+
