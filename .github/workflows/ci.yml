@@ -2,14 +2,32 @@ name: CI
 
 on:
   push:
-    branches: [main, "upgrade/**"]
+    branches: [main, "upgrade/**", "work/**"]
   pull_request:
-    branches: [main]
+    branches: [main, "upgrade/**"]
 
 permissions:
   contents: read
 
 jobs:
+  express-api:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: express-api
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "24"
+      - name: Install Express API dependencies
+        run: npm install --no-audit --no-fund
+      - name: Audit Express API dependencies
+        run: npm audit --audit-level=moderate
+      - run: npm run typecheck
+      - run: npm test
+      - run: npm run build
+
   backend:
     runs-on: ubuntu-latest
     services:
