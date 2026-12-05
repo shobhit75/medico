@@ -91,6 +91,10 @@ INDEXES: dict[str, list[IndexModel]] = {
         IndexModel([("id", ASCENDING)], name="id", unique=True),
         IndexModel([("user_id", ASCENDING), ("read_at", ASCENDING), ("created_at", DESCENDING)], name="user_unread_created"),
     ],
+    "integration_sandbox_messages": [
+        IndexModel([("id", ASCENDING)], name="id", unique=True),
+        IndexModel([("idempotency_key", ASCENDING)], name="sandbox_idempotency", unique=True),
+    ],
     "audit_logs": [IndexModel([("entity", ASCENDING), ("entity_id", ASCENDING), ("created_at", DESCENDING)], name="entity_audit")],
 }
 

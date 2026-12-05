@@ -220,3 +220,10 @@ The GET/POST /api/waitlist and POST /api/waitlist/{id}/status endpoints provide 
 Copy .env.example to .env, set POSTGRES_PASSWORD, and run docker compose up --build. The web client is served at http://localhost:8080. Apply the relational reference migration with docker compose run --rm backend python -m postgres.migrate. PostgreSQL remains a reference/assessment schema; MongoDB remains the current runtime store.
 
 Compose is for local development only. Do not expose it directly to the public internet. TLS ingress, managed secrets, encrypted backup/restore and operational monitoring are still deployment responsibilities.
+
+
+## Consent, interoperability and notification sandbox
+
+Patient consent is recorded as append-only scope-specific events through POST/GET /api/patients/{patient_id}/consents. A withdrawal appends a new event. FHIR export at GET /fhir/R4/Patient/{patient_id}/$everything is restricted to administrators and treating doctors and requires a current, unexpired interoperability grant. The exporter produces a deliberately limited FHIR R4-style Bundle with Patient, Appointment, ServiceRequest and text Observation resources; this is not a claim of full FHIR conformance or certification.
+
+The email/SMS sandbox endpoint POST /api/integrations/sandbox/messages is enabled only with INTEGRATION_MODE=sandbox and an administrator session. It accepts synthetic TEST-* recipient references and template IDs only, stores an idempotent simulation record, and performs no network delivery. It must not be used to dispatch real patient notifications.

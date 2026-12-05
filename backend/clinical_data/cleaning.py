@@ -10,7 +10,6 @@ CONVERSIONS={
  ("cholesterol","mg/dL","mmol/L"):0.02586,
  ("creatinine","mg/dL","umol/L"):88.4,
  ("hemoglobin","g/dL","g/L"):10.0,
- ("temperature","F","C"):5.0/9.0,
 }
 @dataclass(frozen=True)
 class CleaningIssue:
@@ -64,14 +63,14 @@ def clean_lab_rows(rows:Iterable[Mapping[str,Any]])->CleaningResult:
    code=str(exc) if str(exc) in {"non_finite_value","unsupported_unit_conversion"} else "invalid_numeric_result"
    issues.append(CleaningIssue(number,code)); continue
   try:
-   low=float(row["reference_low"]) if row.get("reference_low") is not None else None
-   high=float(row["reference_high"]) if row.get("reference_high") is not None else None
+   low=convert_value(analyte,float(row["reference_low"]),unit,target) if row.get("reference_low") is not None else None
+   high=convert_value(analyte,float(row["reference_high"]),unit,target) if row.get("reference_high") is not None else None
    if ((low is not None and not math.isfinite(low)) or (high is not None and not math.isfinite(high)) or
        (low is not None and high is not None and low>high)): raise ValueError
   except (TypeError,ValueError):
    issues.append(CleaningIssue(number,"invalid_reference_range")); continue
   valid+=1; converted+=int(unit!=target)
-  accepted.append({**row,"result":value,"unit":target,"quality_status":"validated"})
+  accepted.append({**row,"result":value,"unit":target,"reference_low":low,"reference_high":high,"quality_status":"validated"})
  metrics={"rows_received":total,"rows_accepted":len(accepted),"rows_rejected":len(issues),
   "missing_results":missing,"validated_numeric_results":valid,"unit_conversions":converted,
   "acceptance_rate_percent":round(len(accepted)/total*100,2) if total else 100.0}
