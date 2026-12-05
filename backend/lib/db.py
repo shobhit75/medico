@@ -47,8 +47,15 @@ INDEXES: dict[str, list[IndexModel]] = {
     ],
     "admissions": [
         IndexModel([("id", ASCENDING)], name="id", unique=True),
-        IndexModel([("patient_id", ASCENDING), ("status", ASCENDING)], name="patient_status"),
-        IndexModel([("ward", ASCENDING), ("bed", ASCENDING), ("status", ASCENDING)], name="bed_status"),
+        IndexModel(
+            [("patient_id", ASCENDING)], name="one_active_admission_per_patient", unique=True,
+            partialFilterExpression={"status": "admitted"},
+        ),
+        IndexModel(
+            [("ward", ASCENDING), ("bed", ASCENDING)], name="one_active_admission_per_bed", unique=True,
+            partialFilterExpression={"status": "admitted"},
+        ),
+        IndexModel([("status", ASCENDING), ("admitted_at", DESCENDING)], name="status_admitted_at"),
     ],
     "invoices": [
         IndexModel([("id", ASCENDING)], name="id", unique=True),
