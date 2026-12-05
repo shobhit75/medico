@@ -1,11 +1,11 @@
 import { clerkClient, getAuth } from "@clerk/express";
 import type { RequestHandler } from "express";
-import type { Pool } from "pg";
+import type { Pool, QueryResultRow } from "pg";
 
 import { inTransaction } from "../db/transaction.js";
 import type { AuthenticatedMember } from "../types/express.js";
 
-interface MemberRow {
+interface MemberRow extends QueryResultRow {
   id: string;
   external_subject: string;
   display_name: string;
