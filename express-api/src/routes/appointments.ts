@@ -715,20 +715,9 @@ export function createAppointmentsRouter(database: Pool): Router {
           clinician?.id ?? null,
           startsAt,
         );
-        const durationMs = await client.query<{ duration_minutes: number } & QueryResultRow>(
-          `
-            SELECT EXTRACT(EPOCH FROM (ends_at - starts_at)) / 60 AS duration_minutes
-            FROM appointments
-            WHERE id = $1::uuid
-          `,
-          [idCheck.data],
-        );
-        const duration = Number(durationMs.rows[0]?.duration_minutes ?? slotMinutes);
-        if (duration !== slotMinutes) {
-          return { conflict: true as const, appointment: null };
-        }
-
-        const endsAt = new Date(startsAt.getTime() + duration * 60_000);
+        // The current weekly availability rule defines the slot length for
+        // the newly selected date; re-evaluate the duration on reschedule.
+        const endsAt = new Date(startsAt.getTime() + slotMinutes * 60_000);
         await client.query(
           "UPDATE appointments SET starts_at=$2::timestamptz, ends_at=$3::timestamptz WHERE id=$1::uuid",
           [idCheck.data, startsAt, endsAt],
