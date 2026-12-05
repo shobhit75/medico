@@ -46,7 +46,7 @@ export default function Notifications() {
           <span className="mt-1 h-2.5 w-2.5 shrink-0 rounded-full bg-primary" style={{ opacity: item.read_at ? 0.15 : 1 }} aria-label={item.read_at ? "Read" : "Unread"} />
           <div className="min-w-0 flex-1"><div className="flex flex-wrap items-center gap-2"><p className="font-medium">{item.title}</p>{!item.read_at && <Badge>New</Badge>}</div><p className="mt-1 text-sm text-muted-foreground">{item.message}</p><p className="mt-1 text-xs text-muted-foreground">{new Date(item.created_at).toLocaleString()}</p></div>
           <div className="flex items-center gap-2">
-            {item.link && <Button asChild size="sm" variant="outline"><Link to={item.link}>Open</Link></Button>}
+            {item.link && <Link className="inline-flex h-9 items-center justify-center rounded-md border px-3 text-sm font-medium transition-colors hover:bg-accent" to={item.link}>Open</Link>}
             {!item.read_at && <Button size="sm" variant="ghost" disabled={markRead.isPending} onClick={() => markRead.mutate(item.id)}>Mark read</Button>}
           </div>
         </div>)}
