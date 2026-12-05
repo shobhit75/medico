@@ -645,6 +645,9 @@ export function createPatientsRouter(database: Pool): Router {
       return;
     }
 
+    const eventValues = isDoctorScoped(member)
+      ? [idCheck.data, member.id]
+      : [idCheck.data];
     const events = await database.query<EventRow>(
       `
         SELECT
@@ -661,10 +664,11 @@ export function createPatientsRouter(database: Pool): Router {
         JOIN patients AS p ON p.id = e.patient_id
         LEFT JOIN app_users AS author ON author.id = e.author_id
         WHERE e.patient_id = $1::uuid
+          ${isDoctorScoped(member) ? "AND p.assigned_clinician = $2::uuid" : ""}
         ORDER BY e.created_at DESC
         LIMIT 500
       `,
-      [idCheck.data],
+      eventValues,
     );
     response.json(events.rows);
   });
