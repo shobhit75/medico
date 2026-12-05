@@ -17,7 +17,7 @@ Reference: the assessment outline supplied on 5 December 2026. Status is based o
 | 11 | Scanning, migrations, staging and controlled release | npm audit, pip-audit, high-confidence Bandit scan, PostgreSQL migration checks, container builds and CI gates | Partial: a real staging host/environment, secrets, release approval and deployment workflow remain. |
 | 12 | Negative, privacy and concurrency tests | model/helper tests and setup-state Playwright smoke | Partial: isolated API tests for authorization, IDOR, consent and race conditions remain. |
 | 13 | API docs and examples | FastAPI-generated OpenAPI/Swagger plus docs/API_EXAMPLES.md synthetic request examples | Partial: generate a versioned API collection and add response/error examples for every endpoint. |
-| 14 | HTTPS, backups, monitoring and secure deployment | liveness/readiness endpoints, local Docker topology and deployment recovery runbook | Not production-ready: TLS, encrypted recovery drills, observability and host hardening remain. |
+| 14 | HTTPS, backups, monitoring and secure deployment | liveness/readiness endpoints, local Docker topology, recovery runbook and CI PostgreSQL dump/restore verification into a fresh database | Not production-ready: HTTPS ingress, encrypted off-host backups, production restore drill, observability and host hardening remain. |
 | 15 | Incident simulation, RCA and regression prevention | incident exercise scenario and evidence/RCA worksheet | Not complete until the exercise is run, evidence is captured and regression tests are committed. |
 
 ## Required build order

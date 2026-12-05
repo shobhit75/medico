@@ -235,3 +235,5 @@ CI runs npm audit, pip-audit, a high-confidence/high-severity Bandit scan, backe
 
 
 CI starts the full Docker Compose stack (MongoDB, PostgreSQL, FastAPI and Nginx frontend), waits for all service health checks, applies the PostgreSQL migration runner twice, and checks the proxied liveness/readiness routes. This validates the local multi-container topology; it does not validate a production host, TLS ingress, external secret manager or backup system.
+
+CI also performs a PostgreSQL custom-format dump and restores it into a fresh temporary database, then verifies the migration ledger survived the restore. This is a schema-level recovery test, not a production backup certification.

@@ -48,3 +48,8 @@ Protect backups with encryption and restricted access before moving them off-hos
 2. Preserve logs, audit events and relevant deployment metadata.
 3. Do not automatically reverse destructive clinical migrations. Restore from a verified backup or deploy a forward-fix migration under review.
 4. Reconcile any writes made during the failed release before reopening service.
+
+
+## Automated backup/restore evidence
+
+CI verifies the PostgreSQL assessment schema can be dumped in custom format, restored into an isolated empty database, and queried for both applied migration records. This is a repeatable database-engine smoke test using synthetic schema data. It does not prove backup completeness for the live MongoDB application store, off-site retention, encryption-key recovery, point-in-time recovery, RPO/RTO targets or a production disaster-recovery drill.
