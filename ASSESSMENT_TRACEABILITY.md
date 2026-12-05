@@ -4,7 +4,7 @@ Reference: the assessment outline supplied on 5 December 2026. Status is based o
 
 | # | Required outcome | Current evidence | Status and remaining acceptance work |
 |---:|---|---|---|
-| 01 | Six role-based frontend experiences | Six runtime roles, dedicated lab and billing dashboards/tabs, role-filtered navigation, backend route gates and limited billing lookup | Substantial/partial: complete role-by-role negative access tests and user acceptance of each workflow. |
+| 01 | Six role-based frontend experiences | Six runtime roles, dedicated lab and billing dashboards/tabs, role-filtered navigation, backend route gates, limited billing lookup and direct route-denial tests for both non-clinical roles | Substantial/partial: complete UI walkthroughs and user acceptance of each workflow. |
 | 02 | REST APIs, validation and audit hooks | FastAPI routers, Pydantic validation, role dependencies, audit entries and wait-list/consent/FHIR/sandbox paths | Substantial/partial: add endpoint-level negative authorization and audit completeness tests. |
 | 03 | PostgreSQL relations, constraints, transactions and migrations | Versioned schema, checksum-verified migrations, overlapping-clinician appointment exclusion constraint, database workflow trigger and migration integration tests | Partial: relational schema, transactional migration, overlap and state-transition checks are verified in CI; live business routes still use MongoDB, with no application data cut-over. |
 | 04 | Least privilege, consent, record-level authorization and IDOR | Clerk-verified sessions, doctor-assigned-patient scope and 404 masking | Partial: append-only consent grants/withdrawals and consent-gated FHIR export now exist; broader IDOR/privacy integration tests remain. |
