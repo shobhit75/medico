@@ -94,14 +94,17 @@ async def create_prescription(body: PrescriptionCreate, member: dict = Depends(c
 async def discontinue_prescription(prescription_id: str, member: dict = Depends(current_member)):
     _require(member, PRESCRIBE)
     now = datetime.now(timezone.utc)
+    existing = await db.prescriptions.find_one({"id": prescription_id, "status": "issued"})
+    if existing is None:
+        raise HTTPException(status_code=404, detail="Issued prescription not found")
+    patient = await _patient(existing["patient_id"], member)
     doc = await db.prescriptions.find_one_and_update(
         {"id": prescription_id, "status": "issued"},
         {"$set": {"status": "discontinued", "updated_at": now}},
         return_document=ReturnDocument.AFTER,
     )
     if doc is None:
-        raise HTTPException(status_code=404, detail="Issued prescription not found")
-    patient = await _patient(doc["patient_id"], member)
+        raise HTTPException(status_code=409, detail="Prescription changed; refresh and retry")
     await _event(patient, member, "prescription", "Prescription discontinued", {"prescription_id": prescription_id})
     await _audit(member, "discontinue", "prescription", prescription_id)
     return Prescription(**doc)
@@ -147,6 +150,7 @@ async def update_lab_order(order_id: str, body: LabOrderUpdate, member: dict = D
     current = await db.lab_orders.find_one({"id": order_id})
     if current is None:
         raise HTTPException(status_code=404, detail="Lab order not found")
+    patient = await _patient(current["patient_id"], member)
     transitions = {
         "ordered": {"collected", "cancelled"}, "collected": {"processing", "cancelled"},
         "processing": {"completed", "cancelled"}, "completed": set(), "cancelled": set(),
@@ -163,7 +167,6 @@ async def update_lab_order(order_id: str, body: LabOrderUpdate, member: dict = D
     )
     if doc is None:
         raise HTTPException(status_code=409, detail="Lab order changed; refresh and retry")
-    patient = await _patient(doc["patient_id"], member)
     if updates.get("status"):
         await _event(patient, member, "lab_order", f"Diagnostic order status changed to {updates['status']}",
                      {"lab_order_id": order_id, "status": updates["status"]})
@@ -238,6 +241,10 @@ async def admit_patient(body: AdmissionCreate, member: dict = Depends(current_me
 @router.post("/admissions/{admission_id}/discharge", response_model=Admission)
 async def discharge_patient(admission_id: str, member: dict = Depends(current_member)):
     _require(member, {"admin", "doctor"})
+    existing = await db.admissions.find_one({"id": admission_id, "status": "admitted"})
+    if existing is None:
+        raise HTTPException(status_code=404, detail="Active admission not found")
+    patient_before = await _patient(existing["patient_id"], member)
     now = datetime.now(timezone.utc)
     doc = await db.admissions.find_one_and_update(
         {"id": admission_id, "status": "admitted"},
@@ -250,8 +257,7 @@ async def discharge_patient(admission_id: str, member: dict = Depends(current_me
         {"id": doc["patient_id"], "status": "active"},
         {"$set": {"status": "discharged", "updated_at": now}},
     )
-    patient = await _patient(doc["patient_id"], member)
-    await _event(patient, member, "discharge", f"Discharged from {doc['ward']}, bed {doc['bed']}",
+    await _event(patient_before, member, "discharge", f"Discharged from {doc['ward']}, bed {doc['bed']}",
                  {"admission_id": admission_id})
     await _audit(member, "discharge", "admission", admission_id, {"patient_id": doc["patient_id"]})
     return Admission(**doc)
