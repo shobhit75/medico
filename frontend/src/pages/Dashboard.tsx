@@ -3,11 +3,11 @@ import { Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { motion } from "motion/react";
 import { format } from "date-fns";
-import { ArrowRightLeft, CalendarDays, ClipboardList, FileText, Plus, ScanText, Sparkles } from "lucide-react";
+import { ArrowRightLeft, CalendarDays, ClipboardList, FileText, HeartPulse, Plus, ScanText, Sparkles } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { apiGet } from "@/lib/api";
-import type { DashboardData, EventType, Member, Patient } from "@/lib/types";
-import { APPT_STATUS_LABEL, ROLE_LABEL, apptNextActions, apptStatusBadge, can } from "@/lib/status";
+import type { DashboardData, EventType, Member } from "@/lib/types";
+import { APPT_STATUS_LABEL, ROLE_LABEL, apptStatusBadge, can } from "@/lib/status";
 import { fmtDateTime, fmtTime } from "@/lib/format";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
@@ -23,6 +23,11 @@ const EVENT_META: Record<EventType, { icon: LucideIcon; cls: string }> = {
   ai_summary: { icon: Sparkles, cls: "bg-[#DCFCE7] text-[#14532D]" },
   ai_extract: { icon: ScanText, cls: "bg-[#DCFCE7] text-[#14532D]" },
   appointment: { icon: CalendarDays, cls: "bg-[#F1F5F9] text-[#475569]" },
+  prescription: { icon: FileText, cls: "bg-[#EDE9FE] text-[#5B21B6]" },
+  lab_order: { icon: ScanText, cls: "bg-[#E0F2FE] text-[#075985]" },
+  admission: { icon: HeartPulse, cls: "bg-[#DCFCE7] text-[#14532D]" },
+  discharge: { icon: ArrowRightLeft, cls: "bg-[#DCFCE7] text-[#14532D]" },
+  billing: { icon: FileText, cls: "bg-[#FEF3C7] text-[#78350F]" },
 };
 
 export default function Dashboard() {
@@ -38,7 +43,15 @@ export default function Dashboard() {
     queryKey: ["dashboard"],
     queryFn: () => apiGet<DashboardData>("/dashboard"),
     refetchInterval: 30_000,
+    enabled: !!member && !["lab_technician", "billing_officer"].includes(member.role),
   });
+
+  if (member?.role === "lab_technician") {
+    return <div className="space-y-4"><h1 className="text-2xl font-semibold">Laboratory workspace</h1><p className="text-sm text-muted-foreground">Review diagnostic work, update collection and processing stages, and record results.</p><Card><CardContent className="flex items-center justify-between gap-3 pt-6"><div><p className="font-medium">Diagnostic work queue</p><p className="text-sm text-muted-foreground">Open the laboratory queue to process existing orders.</p></div><Link to="/clinical" className="inline-flex items-center rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground">Open lab queue</Link></CardContent></Card></div>;
+  }
+  if (member?.role === "billing_officer") {
+    return <div className="space-y-4"><h1 className="text-2xl font-semibold">Billing workspace</h1><p className="text-sm text-muted-foreground">Prepare invoices and record payment ledger entries without opening clinical records.</p><Card><CardContent className="flex items-center justify-between gap-3 pt-6"><div><p className="font-medium">Invoices and payments</p><p className="text-sm text-muted-foreground">Use the limited patient lookup for billing work.</p></div><Link to="/clinical" className="inline-flex items-center rounded-md bg-primary px-4 py-2 text-sm font-medium text-primary-foreground">Open billing</Link></CardContent></Card></div>;
+  }
 
   const stats = [
     { key: "intake", label: "In intake" },
@@ -89,7 +102,7 @@ export default function Dashboard() {
         <Card className="lg:col-span-2">
           <CardHeader>
             <CardTitle>Today's schedule</CardTitle>
-            <CardDescription>Consultations and reviews for today, in order of time (UTC).</CardDescription>
+            <CardDescription>Consultations and reviews for today. Times are shown in your device's local timezone.</CardDescription>
           </CardHeader>
           <CardContent className="space-y-2" data-testid="today-schedule">
             {isError && <p className="py-6 text-center text-sm text-muted-foreground">Live schedule unavailable — the workspace shell still works.</p>}

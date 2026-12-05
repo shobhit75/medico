@@ -1,9 +1,12 @@
 {
-    "name": "tests",
-    "private": true,
-    "version": "0.0.1",
-    "devDependencies": {
-      "@playwright/test": "1.62.0"
-    }
+  "name": "medicore-e2e",
+  "private": true,
+  "version": "1.0.0",
+  "scripts": {
+    "test:e2e": "playwright test --project=desktop",
+    "test:e2e:mobile": "playwright test --project=mobile"
+  },
+  "devDependencies": {
+    "@playwright/test": "1.62.0"
   }
-  
+}

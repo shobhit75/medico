@@ -9,6 +9,7 @@ from pymongo import ReturnDocument
 
 from lib.auth import IN_ENV, ROLES, RANK, DEFAULT_ROLE, RETIRED_ROLES, current_member, effective_role, require_role
 from lib.db import db
+from lib.notifications import notify_user
 
 router = APIRouter(prefix="/api")
 
@@ -20,7 +21,9 @@ async def me(member: dict = Depends(current_member)):
 
 @router.get("/staff")
 async def list_staff(member: dict = Depends(current_member)):
-    """Minimal directory any signed-in staff can read: doctor assignment dropdowns."""
+    """Minimal directory for patient-facing staff: doctor assignment dropdowns."""
+    if member.get("role") not in {"admin", "doctor", "nurse", "front_desk"}:
+        raise HTTPException(status_code=403, detail="Your role cannot access the staff directory")
     people = await db.users.find(IN_ENV, {"_id": 0, "user_id": 1, "name": 1, "email": 1, "role": 1}).to_list(1000)
     return {"staff": people}
 
@@ -47,4 +50,11 @@ async def set_role(user_id: str, body: RoleIn, admin: dict = Depends(require_rol
             and await db.users.count_documents({"role": "admin", **IN_ENV}) <= 1):
         raise HTTPException(status_code=409, detail="Keep at least one admin")
     await db.users.update_one({"user_id": user_id}, {"$set": {"role": body.role}})
+    await db.audit_logs.insert_one({
+        "actor_id": admin["user_id"], "actor_name": admin.get("name", ""),
+        "actor_role": admin.get("role", ""), "action": "change_role", "entity": "user",
+        "entity_id": user_id, "details": {"old_role": effective_role(target.get("role")), "new_role": body.role},
+        "created_at": datetime.now(timezone.utc),
+    })
+    await notify_user(user_id, "access", "Your staff access changed", f"Your MediCore role is now {body.role}.")
     return {"user_id": user_id, "role": body.role}

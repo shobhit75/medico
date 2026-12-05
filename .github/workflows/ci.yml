@@ -1,0 +1,178 @@
+name: CI
+
+on:
+  push:
+    branches: [main, "upgrade/**"]
+  pull_request:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  backend:
+    runs-on: ubuntu-latest
+    services:
+      postgres:
+        image: postgres:16
+        env:
+          POSTGRES_DB: medicore_relational
+          POSTGRES_USER: medicore
+          POSTGRES_PASSWORD: medicore-ci-password
+        ports:
+          - 5432:5432
+        options: >-
+          --health-cmd "pg_isready -U medicore -d medicore_relational"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+      mongo:
+        image: mongo:7
+        ports:
+          - 27017:27017
+        options: >-
+          --health-cmd "mongosh --quiet --eval 'db.adminCommand({ ping: 1 }).ok'"
+          --health-interval 10s
+          --health-timeout 5s
+          --health-retries 10
+    env:
+      MONGO_URL: mongodb://127.0.0.1:27017
+      DB_NAME: medicore_ci
+      MEDICORE_MONGO_INTEGRATION: "1"
+    defaults:
+      run:
+        working-directory: backend
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-python@v7
+        with:
+          python-version: "3.11"
+          cache: pip
+          cache-dependency-path: backend/requirements.txt
+      - run: python -m pip install --upgrade pip
+      - run: pip install -r requirements.txt
+      - name: Audit Python dependencies
+        run: |
+          python -m pip install pip-audit
+          pip-audit -r requirements.txt
+      - name: Scan backend code with Bandit
+        run: |
+          python -m pip install bandit
+          bandit -q -r . -x ./tests -lll -iii
+      - name: Apply PostgreSQL assessment migrations
+        env:
+          DATABASE_URL: postgresql://medicore:medicore-ci-password@127.0.0.1:5432/medicore_relational
+        run: |
+          python -m postgres.migrate
+          python -m postgres.migrate
+      - run: python -m compileall -q .
+      - name: Verify application imports and required API routes
+        run: |
+          python -c 'import server; schema=server.app.openapi(); required={"/healthz","/api/notifications","/api/waitlist","/api/waitlist/{entry_id}/status","/api/billing/patients","/api/reports/summary","/api/analytics/operations","/api/patients/{patient_id}/consents","/fhir/R4/Patient/{patient_id}/$everything","/api/integrations/sandbox/messages","/api/audit-logs","/api/prescriptions","/api/lab-orders","/api/admissions","/api/invoices","/api/departments","/api/wards","/api/beds","/api/doctor-availability"}; missing=required-set(schema.get("paths",{})); assert not missing, "Missing API routes: {}".format(sorted(missing)); print("API route smoke test passed: {} paths registered".format(len(schema.get("paths",{}))))'
+      - name: Export versioned Postman collection from OpenAPI
+        run: python scripts/export_postman_collection.py --output ../MediCore.postman_collection.json
+      - name: Validate generated collection structure
+        run: |
+          python -c 'import json; c=json.load(open("../MediCore.postman_collection.json", encoding="utf-8")); items=c.get("item", []); count=sum(len(group.get("item", [])) for group in items); assert count >= 50, "Postman export unexpectedly omits API operations"; assert c["info"]["schema"].endswith("/collection/v2.1.0/collection.json"); print("Postman collection validated: {} operations".format(count))'
+      - run: pytest -n 0
+        env:
+          DATABASE_URL: postgresql://medicore:medicore-ci-password@127.0.0.1:5432/medicore_relational
+      - name: Upload versioned API collection
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: medicore-postman-collection-${{ github.sha }}
+          path: MediCore.postman_collection.json
+          if-no-files-found: warn
+
+  frontend:
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: frontend
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+          cache: npm
+          cache-dependency-path: frontend/package-lock.json
+      - run: npm ci
+      - run: npm run test:unit
+      - name: Report dependency advisories
+        run: |
+          npm audit --json > /tmp/medicore-npm-audit.json || true
+          node -e "const a=JSON.parse(require('fs').readFileSync('/tmp/medicore-npm-audit.json','utf8')); console.log('npm audit totals:', JSON.stringify(a.metadata?.vulnerabilities ?? {})); for (const [name,v] of Object.entries(a.vulnerabilities ?? {})) console.log(JSON.stringify({name,severity:v.severity,isDirect:v.isDirect,range:v.range,fixAvailable:v.fixAvailable,via:v.via.map(x=>typeof x === 'string' ? x : x.title)}))"
+      - name: Enforce dependency security audit
+        run: npm audit --audit-level=moderate
+      - run: npm run typecheck
+      - run: npm run lint
+      - run: npm run build
+
+  container-validation:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - name: Validate Compose configuration
+        run: |
+          cp .env.example .env
+          docker compose config --quiet
+      - name: Start complete Compose stack and wait for health
+        run: docker compose up -d --build --wait --wait-timeout 240
+      - name: Apply relational migrations twice and verify API through frontend proxy
+        run: |
+          docker compose exec -T backend python -m postgres.migrate
+          docker compose exec -T backend python -m postgres.migrate
+          curl --fail --silent --show-error http://127.0.0.1:8080/api/health/live
+          curl --fail --silent --show-error http://127.0.0.1:8080/api/health/ready
+          docker compose exec -T postgres psql -U medicore -d medicore_relational -Atc "SELECT count(*) FROM schema_migrations" | grep -qx "8"
+          docker compose exec -T postgres pg_dump -U medicore -d medicore_relational --format=custom > /tmp/medicore-assessment.dump
+          docker compose exec -T postgres createdb -U medicore medicore_restore_check
+          docker compose exec -T postgres pg_restore -U medicore -d medicore_restore_check --no-owner --no-acl < /tmp/medicore-assessment.dump
+          docker compose exec -T postgres psql -U medicore -d medicore_restore_check -Atc "SELECT count(*) FROM schema_migrations" | grep -qx "8"
+          docker compose exec -T postgres dropdb -U medicore medicore_restore_check
+          docker compose exec -T backend python -c 'import os; from pymongo import MongoClient; d=MongoClient(os.environ["MONGO_URL"])["medicore"]; d.ci_backup_probe.insert_one({"kind":"synthetic-compose-backup-check","value":42})'
+          docker compose exec -T backend python scripts/mongo_archive.py dump --database medicore --output /tmp/medicore-mongo-backup.jsonl.gz
+          docker compose exec -T backend python scripts/mongo_archive.py restore --archive /tmp/medicore-mongo-backup.jsonl.gz --target-database medicore_restore_check
+          docker compose exec -T backend python -c 'import os; from pymongo import MongoClient; d=MongoClient(os.environ["MONGO_URL"])["medicore_restore_check"]; x=d.ci_backup_probe.find_one({"kind":"synthetic-compose-backup-check"}); assert x and x["value"] == 42; print("MongoDB logical dump/restore verified")'
+          docker compose exec -T backend python -c 'import os; from pymongo import MongoClient; c=MongoClient(os.environ["MONGO_URL"]); c.drop_database("medicore_restore_check"); c["medicore"].ci_backup_probe.drop()'
+      - name: Stop Compose stack
+        if: always()
+        run: docker compose down --volumes --remove-orphans
+
+  e2e-smoke:
+    needs: frontend
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+      - uses: actions/setup-node@v7
+        with:
+          node-version: "22"
+      - name: Install frontend dependencies
+        working-directory: frontend
+        run: npm ci
+      - name: Start Vite
+        working-directory: frontend
+        run: |
+          nohup npm run dev -- --host 127.0.0.1 --port 3000 > /tmp/medicore-vite.log 2>&1 &
+          for i in {1..60}; do
+            if curl -fsS http://127.0.0.1:3000/ >/dev/null; then exit 0; fi
+            sleep 1
+          done
+          cat /tmp/medicore-vite.log
+          exit 1
+      - name: Install Playwright and Chromium
+        working-directory: tests
+        run: |
+          npm install
+          npx playwright install --with-deps chromium
+      - name: Run desktop browser smoke test
+        working-directory: tests
+        run: npx playwright test --project=desktop
+      - name: Upload browser test results
+        if: always()
+        uses: actions/upload-artifact@v7
+        with:
+          name: medicore-e2e-smoke-results
+          path: tests/test-results/
+          if-no-files-found: ignore
