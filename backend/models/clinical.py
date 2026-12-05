@@ -3,6 +3,7 @@
 Money is stored as integer minor units (paise for INR); card numbers and payment
 credentials are deliberately never accepted or stored by this API.
 """
+import re
 import uuid
 from datetime import datetime, timezone
 from typing import Literal
@@ -117,6 +118,17 @@ class PaymentCreate(BaseModel):
     amount_minor: int = Field(gt=0, le=100000000)
     method: Literal["cash", "card_terminal", "upi", "bank_transfer", "insurance"]
     reference: str = Field(default="", max_length=120)
+
+    @field_validator("reference")
+    @classmethod
+    def reject_payment_card_data(cls, value: str) -> str:
+        value = value.strip()
+        digits = re.sub(r"\D", "", value)
+        if len(digits) in range(13, 20):
+            raise ValueError("Do not store payment card numbers; use a provider transaction reference")
+        if re.search(r"(?i)\b(cvv|cvc|security code|card number|pan)\b", value):
+            raise ValueError("Card security data must never be stored in MediCore")
+        return value
 
 
 class PaymentRecord(MongoAware):
