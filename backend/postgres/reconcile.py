@@ -218,7 +218,7 @@ def _read_target_metrics(database_url: str) -> tuple[dict[str, int], dict[str, d
 
     counts: dict[str, int] = {}
     with psycopg.connect(database_url) as connection:
-        connection.execute("SET TRANSACTION READ ONLY")
+        connection.execute("SET TRANSACTION ISOLATION LEVEL REPEATABLE READ, READ ONLY")
         for table in EXPECTED_TARGET_TABLES:
             query = sql.SQL("SELECT count(*) FROM public.{}").format(sql.Identifier(table))
             counts[table] = int(connection.execute(query).fetchone()[0])
@@ -279,6 +279,7 @@ def run_reconciliation(
         "data_copied": False,
         "scope_limitations": [
             "Counts and invoice totals do not prove row-by-row field parity.",
+            "MongoDB collections are read sequentially; use a frozen source snapshot or maintenance window to avoid write-drift.",
             "Staff and legacy identifier crosswalks require separate verification.",
             "Clinical document object bytes require independent size and checksum verification.",
             "Appointment history and encounters require evidence-based mappings and are not inferred.",
