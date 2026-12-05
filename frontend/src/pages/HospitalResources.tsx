@@ -2,12 +2,11 @@ import { useMemo, useState } from "react";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { apiDelete, apiGet, apiPost, apiPut } from "@/lib/api";
-import type { Member, StaffList, StaffRole } from "@/lib/types";
+import type { Member, StaffList } from "@/lib/types";
 import { Badge } from "@/components/ui/badge";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from "@/components/ui/card";
 import { Input } from "@/components/ui/input";
-import { Label } from "@/components/ui/label";
 
 type Department = { id: string; name: string; code: string; description: string; active: boolean };
 type Ward = { id: string; name: string; department_id: string; department_name: string; description: string; active: boolean };
@@ -195,7 +194,7 @@ export default function HospitalResources() {
       <Card>
         <CardHeader>
           <CardTitle>Doctor availability</CardTitle>
-          <CardDescription>Appointments are checked against these weekly hours, including configured slot length. Times use the hospital timezone ({Intl.DateTimeFormat().resolvedOptions().timeZone} on this device; server uses APP_TZ).</CardDescription>
+          <CardDescription>Appointments are checked against these weekly hours, including configured slot length. Times use the configured hospital timezone (set APP_TZ in backend/.env).</CardDescription>
         </CardHeader>
         <CardContent className="space-y-3">
           {schedules?.map((schedule) => (
