@@ -9,6 +9,7 @@ from pymongo.errors import DuplicateKeyError
 
 from lib.auth import current_member, ensure_patient_access
 from lib.db import db
+from lib.notifications import notify_user
 from models.clinical import (
     Admission, AdmissionCreate, Invoice, InvoiceCreate, LabOrder, LabOrderCreate,
     LabOrderUpdate, PaymentCreate, PaymentRecord, Prescription, PrescriptionCreate,
@@ -52,6 +53,13 @@ async def _event(patient: dict, member: dict, type_: str, content: str, meta: di
         author_name=member.get("name", ""), meta=meta or {},
     )
     await db.events.insert_one(record.model_dump())
+    doctor_id = patient.get("assigned_doctor_id", "")
+    if doctor_id and doctor_id != member.get("user_id"):
+        await notify_user(
+            doctor_id, type_, "Clinical record updated",
+            f"A {type_.replace('_', ' ')} update was added to an assigned patient record.",
+            f"/patients/{patient['id']}",
+        )
 
 
 @router.get("/prescriptions", response_model=list[Prescription])
