@@ -15,6 +15,7 @@ COPY package.json ./
 RUN npm install --omit=dev --ignore-scripts --no-audit --no-fund \
     && npm cache clean --force
 COPY --from=build --chown=node:node /app/dist ./dist
+COPY --chown=node:node openapi.json ./openapi.json
 
 USER node
 EXPOSE 8002
