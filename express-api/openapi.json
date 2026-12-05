@@ -38,6 +38,10 @@
     {
       "name": "Admissions",
       "description": "Ward capacity, bed availability, admissions and discharge"
+    },
+    {
+      "name": "Billing",
+      "description": "Draft invoices and a transactional payment ledger; no payment processor is called"
     }
   ],
   "components": {
@@ -905,6 +909,192 @@
           "notes": {
             "type": "string",
             "maxLength": 2000
+          }
+        }
+      },
+      "InvoiceLine": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "description",
+          "quantity",
+          "unit_price_minor"
+        ],
+        "properties": {
+          "description": {
+            "type": "string",
+            "minLength": 2,
+            "maxLength": 200
+          },
+          "quantity": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 10000
+          },
+          "unit_price_minor": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 100000000
+          }
+        }
+      },
+      "InvoiceCreate": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "patient_id",
+          "lines"
+        ],
+        "properties": {
+          "patient_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "currency": {
+            "type": "string",
+            "enum": [
+              "INR",
+              "USD",
+              "EUR",
+              "GBP"
+            ],
+            "default": "INR"
+          },
+          "lines": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 50,
+            "items": {
+              "$ref": "#/components/schemas/InvoiceLine"
+            }
+          },
+          "due_date": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "notes": {
+            "type": "string",
+            "maxLength": 2000
+          }
+        }
+      },
+      "PaymentCreate": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "amount_minor",
+          "method",
+          "idempotency_key"
+        ],
+        "properties": {
+          "amount_minor": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100000000
+          },
+          "method": {
+            "type": "string",
+            "enum": [
+              "cash",
+              "card_terminal",
+              "upi",
+              "bank_transfer",
+              "insurance"
+            ]
+          },
+          "reference": {
+            "type": "string",
+            "maxLength": 120,
+            "description": "Provider or receipt reference only. Never send card number, CVV/CVC or security data."
+          },
+          "idempotency_key": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Reuse this key for a retry of the same payment operation."
+          }
+        }
+      },
+      "Invoice": {
+        "type": "object",
+        "required": [
+          "id",
+          "patient_id",
+          "patient_name",
+          "currency",
+          "lines",
+          "total_minor",
+          "amount_paid_minor",
+          "status"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "patient_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "patient_name": {
+            "type": "string"
+          },
+          "currency": {
+            "type": "string",
+            "enum": [
+              "INR",
+              "USD",
+              "EUR",
+              "GBP"
+            ]
+          },
+          "lines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/InvoiceLine"
+            }
+          },
+          "total_minor": {
+            "type": "integer"
+          },
+          "amount_paid_minor": {
+            "type": "integer"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "draft",
+              "issued",
+              "part_paid",
+              "paid",
+              "void"
+            ]
+          },
+          "due_date": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "notes": {
+            "type": "string"
+          },
+          "created_by": {
+            "type": "string"
+          },
+          "created_by_name": {
+            "type": "string"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time"
           }
         }
       }
@@ -2317,6 +2507,234 @@
           },
           "404": {
             "description": "Active admission not found"
+          }
+        }
+      }
+    },
+    "/api/billing/patients": {
+      "get": {
+        "tags": [
+          "Billing"
+        ],
+        "summary": "Search billing-visible patient records by name or medical record number",
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 2,
+              "maxLength": 80
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Patient lookup records"
+          },
+          "403": {
+            "description": "Billing role required"
+          },
+          "422": {
+            "description": "Invalid search text"
+          }
+        }
+      }
+    },
+    "/api/invoices": {
+      "get": {
+        "tags": [
+          "Billing"
+        ],
+        "summary": "List invoices, optionally filtered by patient",
+        "parameters": [
+          {
+            "name": "patient_id",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 500
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Invoice records",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Invoice"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Billing role required"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Billing"
+        ],
+        "summary": "Create a draft invoice and compute line totals on the server",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InvoiceCreate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Draft invoice",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Invoice"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Billing role required"
+          },
+          "404": {
+            "description": "Patient not found"
+          },
+          "422": {
+            "description": "Invalid invoice or total limit exceeded"
+          }
+        }
+      }
+    },
+    "/api/invoices/{invoiceId}/issue": {
+      "post": {
+        "tags": [
+          "Billing"
+        ],
+        "summary": "Issue a draft invoice",
+        "parameters": [
+          {
+            "name": "invoiceId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Issued invoice"
+          },
+          "403": {
+            "description": "Billing role required"
+          },
+          "404": {
+            "description": "Invoice not found"
+          },
+          "409": {
+            "description": "Invoice is not a draft"
+          }
+        }
+      }
+    },
+    "/api/invoices/{invoiceId}/payments": {
+      "post": {
+        "tags": [
+          "Billing"
+        ],
+        "summary": "Record a sandbox ledger payment with invoice locking and idempotent retries",
+        "parameters": [
+          {
+            "name": "invoiceId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PaymentCreate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Matching idempotent retry; no second ledger entry"
+          },
+          "201": {
+            "description": "Payment recorded"
+          },
+          "403": {
+            "description": "Billing role required"
+          },
+          "404": {
+            "description": "Payable invoice not found"
+          },
+          "409": {
+            "description": "Invoice balance conflict, overpayment or reused key with different request"
+          },
+          "422": {
+            "description": "Invalid payment data or sensitive card data"
+          }
+        }
+      }
+    },
+    "/api/invoices/{invoiceId}/void": {
+      "post": {
+        "tags": [
+          "Billing"
+        ],
+        "summary": "Void an unpaid draft or issued invoice",
+        "parameters": [
+          {
+            "name": "invoiceId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Voided invoice"
+          },
+          "403": {
+            "description": "Billing role required"
+          },
+          "404": {
+            "description": "Invoice not found"
+          },
+          "409": {
+            "description": "Invoice already paid or otherwise not voidable"
           }
         }
       }
