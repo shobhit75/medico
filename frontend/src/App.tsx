@@ -1,0 +1,28 @@
+import { Navigate, Route, Routes } from "react-router-dom";
+import { Show, SignIn, SignUp, RedirectToSignIn } from "@clerk/react";
+import AppLayout from "@/components/layout/AppLayout";
+import Dashboard from "@/pages/Dashboard";
+import Patients from "@/pages/Patients";
+import PatientDetail from "@/pages/PatientDetail";
+
+export default function App() {
+  return (
+    <Routes>
+      <Route path="/sign-in/*" element={<div className="grid min-h-svh place-items-center"><SignIn /></div>} />
+      <Route path="/sign-up/*" element={<div className="grid min-h-svh place-items-center"><SignUp /></div>} />
+      <Route
+        element={
+          <>
+            <Show when="signed-in"><AppLayout /></Show>
+            <Show when="signed-out"><RedirectToSignIn /></Show>
+          </>
+        }
+      >
+        <Route index element={<Dashboard />} />
+        <Route path="patients" element={<Patients />} />
+        <Route path="patients/:patientId" element={<PatientDetail />} />
+        <Route path="*" element={<Navigate to="/" replace />} />
+      </Route>
+    </Routes>
+  );
+}

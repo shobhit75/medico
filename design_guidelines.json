@@ -1,0 +1,246 @@
+{
+    "theme": {
+      "mode": "light_first_with_dark_toggle",
+      "rationale": "Clinical healthcare workspaces require a calm, sterile, ultra-legible high-contrast light foundation (Warm Bone / Soft Slate) for day shifts, paired with a dedicated dark night-shift palette. Avoid icy pure whites; use warm-slate clinical neutrals paired with Deep Cobalt (#0F52BA) and Medical Spruce (#0D7A5F) for safety, precision, and trust."
+    },
+    "colors": {
+      "accent": "#0F52BA",
+      "on_accent": "#FFFFFF",
+      "accent_secondary": "#0D7A5F",
+      "on_accent_secondary": "#FFFFFF",
+      "surfaces": [
+        {
+          "name": "page",
+          "kind": "solid",
+          "bg": "#F8FAFC",
+          "on_bg": "#0F172A",
+          "on_bg_muted": "#475569",
+          "roles": {
+            "link": "#0F52BA",
+            "error": "#BE123C",
+            "success": "#047857",
+            "warning": "#B45309",
+            "info": "#0369A1"
+          }
+        },
+        {
+          "name": "panel",
+          "kind": "solid",
+          "bg": "#FFFFFF",
+          "on_bg": "#0F172A",
+          "on_bg_muted": "#475569",
+          "roles": {
+            "link": "#0F52BA",
+            "error": "#BE123C",
+            "success": "#047857",
+            "warning": "#B45309",
+            "info": "#0369A1",
+            "border": "#E2E8F0"
+          }
+        },
+        {
+          "name": "inverse",
+          "kind": "solid",
+          "bg": "#0F172A",
+          "on_bg": "#F8FAFC",
+          "on_bg_muted": "#94A3B8",
+          "roles": {
+            "link": "#38BDF8",
+            "error": "#FB7185",
+            "success": "#34D399",
+            "warning": "#FBBF24",
+            "info": "#60A5FA"
+          }
+        },
+        {
+          "name": "sidebar",
+          "kind": "solid",
+          "bg": "#091E3A",
+          "on_bg": "#F8FAFC",
+          "on_bg_muted": "#94A3B8",
+          "roles": {
+            "active_item": "#38BDF8",
+            "active_bg": "#1E3A5F",
+            "border": "#1E293B"
+          }
+        },
+        {
+          "name": "hero",
+          "kind": "solid",
+          "bg": "#F1F5F9",
+          "on_bg": "#0F172A",
+          "on_bg_muted": "#475569",
+          "roles": {
+            "link": "#0F52BA",
+            "error": "#BE123C",
+            "success": "#047857"
+          }
+        },
+        {
+          "name": "ai_assistant_panel",
+          "kind": "solid",
+          "bg": "#F0FDF4",
+          "on_bg": "#064E3B",
+          "on_bg_muted": "#047857",
+          "roles": {
+            "badge": "#059669",
+            "pill_bg": "#DCFCE7",
+            "border": "#A7F3D0"
+          }
+        },
+        {
+          "name": "badge_critical",
+          "kind": "solid",
+          "bg": "#FFE4E6",
+          "on_bg": "#9F1239",
+          "on_bg_muted": "#BE123C"
+        },
+        {
+          "name": "badge_success",
+          "kind": "solid",
+          "bg": "#DCFCE7",
+          "on_bg": "#14532D",
+          "on_bg_muted": "#166534"
+        },
+        {
+          "name": "badge_scheduled",
+          "kind": "solid",
+          "bg": "#E0F2FE",
+          "on_bg": "#075985",
+          "on_bg_muted": "#0369A1"
+        },
+        {
+          "name": "badge_in_progress",
+          "kind": "solid",
+          "bg": "#FEF3C7",
+          "on_bg": "#78350F",
+          "on_bg_muted": "#92400E"
+        }
+      ]
+    },
+    "typography": {
+      "font_headings": "Outfit Variable",
+      "font_body": "DM Sans Variable",
+      "font_mono": "IBM Plex Mono",
+      "css_import": "@import \"@fontsource-variable/outfit\";\n@import \"@fontsource-variable/dm-sans\";\n@import \"@fontsource/ibm-plex-mono\";",
+      "scale_px": {
+        "display": 56,
+        "h1": 40,
+        "h2": 32,
+        "h3": 24,
+        "h4": 20,
+        "body": 16,
+        "caption": 14,
+        "mono_data": 13
+      },
+      "tracking": {
+        "headings": "-0.025em",
+        "labels": "0.15em",
+        "body": "0.01em"
+      }
+    },
+    "entry_surfaces": {
+      "/": "clinical workspace dashboard — persistent role-aware dark-slate navigation left, live status matrix and triage queue center, upcoming consultations and quick intake actions right",
+      "/login": "branded clinical sign-in split — hospital trust credentials and security assurance left panel, email/password + Google auth form right panel",
+      "/patients": "searchable patient registry with faceted pipeline filters (Intake, In-Care, Discharged, Urgent), bulk action bar, and structured patient summary drawer",
+      "/patients/:id": "comprehensive multi-tab patient record workspace (Clinical Overview, Timeline/Vitals, AI Summary & Document Extraction, Records/PDFs, Appointments)",
+      "/appointments": "multi-view scheduling engine (Daily Board, Grid, Status Transitions: Scheduled → Checked-In → In-Consultation → Completed/Cancelled)",
+      "/documents": "secure HIPAA-aligned clinical document repository with drag-and-drop ingestion, OCR/AI extractor status, and one-click PDF viewer",
+      "/admin/users": "role-based access management portal (Admin, Doctor, Nurse, Front Desk, Lab Tech) with privilege matrix and audit logs"
+    },
+    "image_urls": {
+      "consultation_hero": {
+        "url": "https://images.unsplash.com/photo-1631217868264-e5b90bb7e133?crop=entropy&cs=srgb&fm=jpg&ixid=M3w3NDk1Nzh8MHwxfHNlYXJjaHw0fHxkb2N0b3IlMjBjb25zdWx0YXRpb24lMjBjbGluaWN8ZW58MHx8fHwxNzk2NDQ3ODAyfDA&ixlib=rb-4.1.0&q=85",
+        "category": "hero / auth branding",
+        "description": "A smiling doctor in a white coat consulting a patient in a bright, modern clinic environment."
+      },
+      "clinical_charting": {
+        "url": "https://images.unsplash.com/photo-1758691461990-03b49d969495?crop=entropy&cs=srgb&fm=jpg&ixid=M3w3NDk1Nzh8MHwxfHNlYXJjaHwzfHxkb2N0b3IlMjBjb25zdWx0YXRpb24lMjBjbGluaWN8ZW58MHx8fHwxNzk2NDQ3ODAyfDA&ixlib=rb-4.1.0&q=85",
+        "category": "records & charting banner",
+        "description": "Doctor reviewing patient chart and recording clinical observations."
+      },
+      "medical_facility": {
+        "url": "https://images.unsplash.com/photo-1777269749032-d8d458ae594d?crop=entropy&cs=srgb&fm=jpg&ixid=M3w4NjA1NTZ8MHwxfHNlYXJjaHwxfHxob3NwaXRhbCUyMG1vZGVybiUyMG1lZGljYWx8ZW58MHx8fHwxNzk2NDQ3ODAyfDA&ixlib=rb-4.1.0&q=85",
+        "category": "department overview",
+        "description": "Modern, tranquil hospital corridor with clear clinical lighting and signage."
+      },
+      "physician_avatar_1": {
+        "url": "https://images.unsplash.com/photo-1612349317150-e413f6a5b16d?crop=entropy&cs=srgb&fm=jpg&ixid=M3w3NDk1Nzh8MHwxfHNlYXJjaHwxfHxkb2N0b3IlMjBjb25zdWx0YXRpb24lMjBjbGluaWN8ZW58MHx8fHwxNzk2NDQ3ODAyfDA&ixlib=rb-4.1.0&q=85",
+        "category": "avatar / doctor profile",
+        "description": "Lead physician Dr. Rajesh Patel (Chief Medical Officer / Internal Medicine)."
+      }
+    },
+    "layout_and_grids": {
+      "dashboard_grid": "High-density 12-column operator grid: 4-stat KPI belt at top (col-span-3 each), Main Patient Worklist & Active Queue (col-span-8), and Triage / Quick Scheduler / AI Assistant preview (col-span-4).",
+      "patient_detail_layout": "Header card with persistent vitals and allergy strip (col-span-12), followed by a 2-column split (8 cols for interactive tabs: Overview, Clinical Timeline, Documents, Appointments; 4 cols for Streaming AI Clinical Copilot & Next Actions).",
+      "mobile_strategy": "Bottom action sheet for quick patient intake; sticky top header with role indicator and global search modal; horizontal scrolling status chips with snap alignment."
+    },
+    "component_hierarchy": [
+      {
+        "name": "SidebarNav",
+        "path": "frontend/src/components/layout/SidebarNav.tsx",
+        "purpose": "Role-aware navigation with quick-switch role simulator for demo (Admin, Doctor, Nurse, Receptionist) and live notification count."
+      },
+      {
+        "name": "WorkspaceHeader",
+        "path": "frontend/src/components/layout/WorkspaceHeader.tsx",
+        "purpose": "Global patient search (keyboard shortcut Cmd/Ctrl+K), department selector, role badge, quick '+ New Patient' button, and user session menu."
+      },
+      {
+        "name": "TriageMetrics",
+        "path": "frontend/src/components/dashboard/TriageMetrics.tsx",
+        "purpose": "Live count of Today's Consultations, In-Care Patients, Pending Lab Reviews, and Discharged cases with delta indicators."
+      },
+      {
+        "name": "PatientTable",
+        "path": "frontend/src/components/patients/PatientTable.tsx",
+        "purpose": "High-density sortable and filterable table with status pills, age/gender, primary diagnosis, attending physician, and one-click action buttons."
+      },
+      {
+        "name": "PatientDetailWorkspace",
+        "path": "frontend/src/components/patients/PatientDetailWorkspace.tsx",
+        "purpose": "Full chart view with tabs for Vitals/Timeline, Clinical Notes, Uploaded Records/OCR, Appointments, and AI Assistant recommendations."
+      },
+      {
+        "name": "AIAssistantSheet",
+        "path": "frontend/src/components/ai/AIAssistantSheet.tsx",
+        "purpose": "Patient-scoped streaming AI copilot: automatic clinical summaries, document data extractor (labs, prescriptions), and care plan suggestions with human confirmation guardrails."
+      },
+      {
+        "name": "AppointmentBoard",
+        "path": "frontend/src/components/appointments/AppointmentBoard.tsx",
+        "purpose": "Interactive scheduler with status change actions (Scheduled → Checked In → In Consultation → Completed / No Show) and doctor filter."
+      },
+      {
+        "name": "DocumentManager",
+        "path": "frontend/src/components/documents/DocumentManager.tsx",
+        "purpose": "Drag-and-drop secure file uploader (PDF, DICOM, Lab Reports), categorizer, OCR text preview, and simulated AI extraction."
+      },
+      {
+        "name": "UserRoleMatrix",
+        "path": "frontend/src/components/admin/UserRoleMatrix.tsx",
+        "purpose": "Admin panel for managing staff permissions (Doctor, Nurse, Front Desk, Billing, Admin) with granular permission checkboxes."
+      }
+    ],
+    "motion": {
+      "rules": "Micro-interactions only. 150ms ease-out transitions for buttons and table row hovers. Staggered 50ms entrance for dashboard cards via motion/react. Respect prefers-reduced-motion unconditionally.",
+      "hover_effects": "Subtle border-darkening and 1px Y-offset on interactive cards; no bouncy transforms."
+    },
+    "accessibility": {
+      "wcag_level": "AAA where possible, minimum AA strict",
+      "text_contrast": "Minimum 4.5:1 for body and data cells, 7:1 for vital badges and alert banners against their backgrounds",
+      "keyboard_navigation": "Full keyboard tab support across tabs, dialogs, dropdowns, and status triggers with visible 2px focus ring (#0F52BA)",
+      "data_test_ids": "Mandatory on all CTA buttons, patient search inputs, tab triggers, modal confirm buttons, status change selects, and document uploaders (e.g. data-testid=\"patient-search-input\", data-testid=\"new-patient-btn\", data-testid=\"tab-overview\")."
+    },
+    "instructions_to_main_agent": [
+      "1. Keep all styling aligned with the calm, sterile clinical design system: Outfit for crisp clean headings, DM Sans for high-legibility body, and IBM Plex Mono for numeric vitals and medical record IDs (MRN).",
+      "2. Use shadcn/ui components (@base-ui/react) from @/components/ui/ (button, card, dialog, sheet, tabs, select, table, badge, calendar, dropdown-menu, sonner). Do NOT hand-roll modals or dropdowns.",
+      "3. Implement full role simulation (Admin, Doctor, Nurse, Front Desk) with a visible quick-switch widget in the header or sidebar so evaluators can inspect every role-specific permission in real-time.",
+      "4. Ensure date and time formats are clearly formatted (e.g., '14 Oct 2026, 10:30 AM') with support for standard clinical notation.",
+      "5. The AI Assistant panel should provide streaming-style conversational interaction with pre-seeded clinical prompts: 'Summarize history', 'Extract recent lab anomalies', 'Suggest discharge protocol', 'Check drug interactions'. Always include a disclaimer: 'AI suggestions are clinical aids. Final decisions rest with the attending medical team.'",
+      "6. Include rich sample seed data with diverse realistic patient cases (cardiology, orthopedic, pediatrics, general medicine), vitals history, uploaded mock lab PDFs, and scheduled appointments.",
+      "7. All interactive elements must strictly have data-testid attributes to pass automated test suites.",
+      "8. Sonner toasts must be positioned at bottom-right (configured in sonner.tsx) to avoid collision with top navigation."
+    ]
+  }
+  
