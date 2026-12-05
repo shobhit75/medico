@@ -1,4 +1,4 @@
-import { lazy, Suspense, type ComponentType } from "react";
+import { lazy, Suspense, type ComponentType, type ReactNode } from "react";
 import { Navigate, Route, Routes, useLocation } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { apiGet } from "@/lib/api";
@@ -31,7 +31,7 @@ const PATIENT_ROLES: StaffRole[] = ["admin", "doctor", "nurse", "front_desk"];
 const CLINICAL_ROLES: StaffRole[] = ["admin", "doctor", "nurse"];
 const REPORT_ROLES: StaffRole[] = ["admin", "doctor", "nurse", "front_desk"];
 
-function RoleGuard({ roles, children }: { roles: StaffRole[]; children: React.ReactNode }) {
+function RoleGuard({ roles, children }: { roles: StaffRole[]; children: ReactNode }) {
   const location = useLocation();
   const { data: member, isPending, isError } = useQuery({
     queryKey: ["me"],
