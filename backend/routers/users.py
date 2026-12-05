@@ -47,4 +47,10 @@ async def set_role(user_id: str, body: RoleIn, admin: dict = Depends(require_rol
             and await db.users.count_documents({"role": "admin", **IN_ENV}) <= 1):
         raise HTTPException(status_code=409, detail="Keep at least one admin")
     await db.users.update_one({"user_id": user_id}, {"$set": {"role": body.role}})
+    await db.audit_logs.insert_one({
+        "actor_id": admin["user_id"], "actor_name": admin.get("name", ""),
+        "actor_role": admin.get("role", ""), "action": "change_role", "entity": "user",
+        "entity_id": user_id, "details": {"old_role": effective_role(target.get("role")), "new_role": body.role},
+        "created_at": datetime.now(timezone.utc),
+    })
     return {"user_id": user_id, "role": body.role}
