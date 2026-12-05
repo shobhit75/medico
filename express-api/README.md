@@ -31,6 +31,8 @@ The default port is `8002`. In Docker Compose, the service is available only on 
 
 - `GET /health/live`
 - `GET /health/ready`
+- `GET /openapi.json`
+- `GET /docs` (Swagger UI)
 - `GET /api/patients`
 - `POST /api/patients`
 - `GET /api/patients/:patientId`
@@ -65,5 +67,5 @@ npm start
 - The current FastAPI/MongoDB service remains the live application runtime.
 - PostgreSQL is the system-of-record target for the new Express service.
 - No automatic MongoDB data import or runtime cutover is performed here.
-- Migration `009_patient_account_links.sql` adds the Patient role and a historical, revocable one-to-one patient/account link table. This is schema-only: no self-service linking, portal endpoints, or patient access is enabled until identity proofing, consent, audit and patient-scope tests are implemented.
+- Migrations `009_patient_account_links.sql` and `010_patient_link_role_fk.sql` add the Patient role, a historical, revocable one-to-one patient/account link table, and a foreign key requiring linked accounts to hold the Patient role. This is schema-only: no self-service linking, portal endpoints, or patient access is enabled until identity proofing, consent, audit and patient-scope tests are implemented.
 - Appointment endpoints are implemented in this service, but the other clinical domains (encounters, prescriptions, labs, admissions, billing, FHIR and document management) are not yet moved from the existing FastAPI service.
