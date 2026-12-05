@@ -16,6 +16,7 @@ interface WaitlistRow extends QueryResultRow {
   patient_id: string;
   patient_name: string;
   doctor_id: string;
+  clinician_id: string | null;
   doctor_name: string;
   requested_from: Date;
   requested_until: Date;
@@ -64,6 +65,7 @@ const WAITLIST_SELECT = `
     wl.patient_id::text AS patient_id,
     p.full_name AS patient_name,
     COALESCE(clinician.external_subject, '') AS doctor_id,
+    wl.clinician_id::text AS clinician_id,
     wl.doctor_name,
     wl.requested_from,
     wl.requested_until,
@@ -299,9 +301,11 @@ export function createWaitlistRouter(database: Pool): Router {
         doctorScoped(member) ? [input.patient_id, member.id] : [input.patient_id],
       );
       const currentPatient = lockedPatient.rows[0];
-      if (!currentPatient) return { notFound: true as const, entry: null };
+      if (!currentPatient) {
+        return { notFound: true as const, discharged: false as const, entry: null };
+      }
       if (currentPatient.status === "discharged") {
-        return { discharged: true as const, entry: null };
+        return { notFound: false as const, discharged: true as const, entry: null };
       }
 
       const inserted = await client.query<{ id: string } & QueryResultRow>(
@@ -337,11 +341,10 @@ export function createWaitlistRouter(database: Pool): Router {
       });
 
       const entry = await selectWaitlistEntry(client, entryId, member);
-      return { entry, notFound: false as const, discharged: false as const };
+      return { notFound: false as const, discharged: false as const, entry };
     });
 
     if (result.notFound) {
-      await auditWaitlistScopeDenial(database, member, input.patient_id, "create");
       response.status(404).json({ error: "patient_not_found" });
       return;
     }
@@ -403,7 +406,7 @@ export function createWaitlistRouter(database: Pool): Router {
           !appointment ||
           appointment.patient_id !== existing.patient_id ||
           appointment.status !== "scheduled" ||
-          (existing.doctor_id && appointment.clinician_id !== existing.doctor_id)
+          (existing.clinician_id && appointment.clinician_id !== existing.clinician_id)
         ) {
           return { notFound: false as const, conflict: true as const, entry: null };
         }
