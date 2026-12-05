@@ -10,6 +10,7 @@ from pymongo import ReturnDocument
 
 from lib.auth import current_member, ensure_patient_access
 from lib.db import db
+from lib.notifications import notify_user
 from lib.notify import email_appointment_cancellation, email_appointment_confirmation
 from models.appointments import Appointment, AppointmentCreate, AppointmentStatusUpdate
 from models.patients import PatientEvent
@@ -166,6 +167,18 @@ async def create_appointment(body: AppointmentCreate, member: dict = Depends(cur
         member, meta={"appointment_id": appt.id},
     )
     await email_appointment_confirmation(patient, appt.model_dump())
+    if doctor_id and doctor_id != member["user_id"]:
+        await notify_user(
+            doctor_id, "appointment", "Appointment scheduled",
+            "A new consultation was added to your schedule.",
+            f"/patients/{patient['id']}",
+        )
+    await db.audit_logs.insert_one({
+        "actor_id": member["user_id"], "actor_name": member.get("name", ""),
+        "actor_role": member.get("role", ""), "action": "schedule", "entity": "appointment",
+        "entity_id": appt.id, "details": {"patient_id": patient["id"], "doctor_id": doctor_id},
+        "created_at": datetime.now(timezone.utc),
+    })
     return appt
 
 
@@ -192,6 +205,12 @@ async def change_appointment_status(
     if updated_doc is None:
         raise HTTPException(status_code=409, detail="Appointment changed; refresh and retry")
     updated = dict(updated_doc)
+    await db.audit_logs.insert_one({
+        "actor_id": member["user_id"], "actor_name": member.get("name", ""),
+        "actor_role": member.get("role", ""), "action": body.to_status, "entity": "appointment",
+        "entity_id": appt_id, "details": {"from_status": appt["status"], "to_status": body.to_status},
+        "created_at": datetime.now(timezone.utc),
+    })
     await add_appointment_event(
         updated, f"Appointment {APPT_LABELS[body.to_status].lower()}",
         member, meta={"appointment_id": appt_id, "from_status": appt["status"], "to_status": body.to_status},
@@ -234,6 +253,12 @@ async def reschedule_appointment(
     if result is None:
         raise HTTPException(status_code=409, detail="Appointment changed; refresh and retry")
     updated = dict(result)
+    await db.audit_logs.insert_one({
+        "actor_id": member["user_id"], "actor_name": member.get("name", ""),
+        "actor_role": member.get("role", ""), "action": "reschedule", "entity": "appointment",
+        "entity_id": appt_id, "details": {"old_scheduled_at": appt["scheduled_at"].isoformat(), "new_scheduled_at": body.scheduled_at.isoformat()},
+        "created_at": datetime.now(timezone.utc),
+    })
     await add_appointment_event(
         updated, f"Appointment rescheduled to {body.scheduled_at:%d %b %Y, %H:%M %Z}",
         member, meta={"appointment_id": appt_id},
