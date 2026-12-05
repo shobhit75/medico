@@ -15,7 +15,10 @@ def apply_migrations(database_url: str|None=None)->list[str]:
         for path in sorted(MIGRATIONS.glob("[0-9][0-9][0-9]_*.sql")):
             sql=path.read_text(encoding="utf-8")
             checksum=hashlib.sha256(sql.encode()).hexdigest()
-            old=conn.execute("SELECT checksum FROM schema_migrations WHERE version=%s",(path.name,)).fetchone()
+            old = conn.execute(
+    "SELECT checksum FROM schema_migrations WHERE version = %s",
+    (path.name,)
+).fetchone()
             if old:
                 if old[0].strip()!=checksum: raise RuntimeError(f"Applied migration {path.name} changed; add a new migration")
                 continue
