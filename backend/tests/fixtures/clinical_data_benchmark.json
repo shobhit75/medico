@@ -1,0 +1,66 @@
+{
+  "benchmark_name": "Synthetic clinical laboratory units and missing-data benchmark",
+  "provenance": "Artificial values authored for deterministic software tests; not patient data and not a clinical reference interval.",
+  "rows": [
+    {
+      "id": "glucose-001",
+      "patient_id": "SYNTHETIC-P1",
+      "analyte": "glucose",
+      "status": "completed",
+      "result": 90,
+      "unit": "mg/dL",
+      "target_unit": "mmol/L",
+      "reference_low": 70,
+      "reference_high": 100
+    },
+    {
+      "id": "creatinine-001",
+      "patient_id": "SYNTHETIC-P2",
+      "analyte": "creatinine",
+      "status": "completed",
+      "result": 1,
+      "unit": "mg/dL",
+      "target_unit": "umol/L",
+      "reference_low": 0.6,
+      "reference_high": 1.3
+    },
+    {
+      "id": "sodium-pending-001",
+      "patient_id": "SYNTHETIC-P3",
+      "analyte": "sodium",
+      "status": "processing",
+      "result": null,
+      "unit": "mmol/L"
+    },
+    {
+      "id": "missing-completed-001",
+      "patient_id": "SYNTHETIC-P4",
+      "analyte": "glucose",
+      "status": "completed",
+      "result": null,
+      "unit": "mmol/L"
+    },
+    {
+      "id": "glucose-001",
+      "patient_id": "SYNTHETIC-P5",
+      "analyte": "glucose",
+      "status": "completed",
+      "result": 110,
+      "unit": "mg/dL",
+      "target_unit": "mmol/L"
+    }
+  ],
+  "expected_metrics": {
+    "rows_received": 5,
+    "rows_accepted": 3,
+    "rows_rejected": 2,
+    "missing_results": 2,
+    "validated_numeric_results": 2,
+    "unit_conversions": 2,
+    "acceptance_rate_percent": 60
+  },
+  "expected_issue_codes": [
+    "completed_result_missing",
+    "duplicate_record_id"
+  ]
+}
