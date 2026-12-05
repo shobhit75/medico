@@ -143,7 +143,7 @@ export default function PatientDetail() {
         </TabsContent>
         <TabsContent value="ai" className="mt-4">
           <div className="grid gap-4 lg:grid-cols-2">
-            <AiPanel patientId={patient.id} patientName={patient.full_name} />
+            <AiPanel patientId={patient.id} patientName={patient.full_name} initialFileId={aiFileId} />
           </div>
         </TabsContent>
       </Tabs>
