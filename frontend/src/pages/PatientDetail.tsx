@@ -6,7 +6,7 @@ import {
   AlertTriangle, CalendarDays, ChevronLeft, Download, FileText, Loader2, Pencil, Plus, Trash2, Upload,
 } from "lucide-react";
 import { ApiError, apiDelete, apiDownload, apiGet, apiPatch, apiPost, apiPostForm } from "@/lib/api";
-import type { Appointment, FileRec, Member, Patient, PatientEvent, PatientUpdateInput, Sex, StaffList } from "@/lib/types";
+import type { Appointment, FileRec, Member, Patient, PatientEvent, PatientUpdateInput, StaffList } from "@/lib/types";
 import {
   APPT_STATUS_LABEL, CATEGORY_LABEL, PATIENT_STATUS_LABEL, PATIENT_TRANSITIONS,
   apptStatusBadge, can, patientStatusBadge,
