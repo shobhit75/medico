@@ -85,6 +85,53 @@ def validate_snapshot(snapshot: Mapping[str, Iterable[Mapping[str, Any]]]) -> di
         if role in {"doctor", "admin"}:
             doctor_ids.add(uid)
 
+    department_ids: set[str] = set()
+    department_codes: Counter[str] = Counter()
+    row_counts["departments"] = 0
+    for department in snapshot.get("departments", ()):
+        row_counts["departments"] += 1
+        department_id = str(department.get("id") or "").strip()
+        code = str(department.get("code") or "").strip().upper()
+        if not department_id:
+            _issue(issues, "department_missing_id")
+        else:
+            department_ids.add(department_id)
+        if not code:
+            _issue(issues, "department_missing_code")
+        else:
+            department_codes[code] += 1
+    for count in department_codes.values():
+        if count > 1:
+            _issue(issues, "department_duplicate_code")
+
+    ward_ids: set[str] = set()
+    row_counts["wards"] = 0
+    for ward in snapshot.get("wards", ()):
+        row_counts["wards"] += 1
+        ward_id = str(ward.get("id") or "").strip()
+        if not ward_id:
+            _issue(issues, "ward_missing_id")
+        else:
+            ward_ids.add(ward_id)
+        department_id = str(ward.get("department_id") or "").strip()
+        if department_id and department_id not in department_ids:
+            _issue(issues, "ward_unknown_department")
+
+    bed_ids: set[str] = set()
+    row_counts["beds"] = 0
+    valid_bed_categories = {"general", "private", "icu", "isolation", "maternity", "pediatric", "other"}
+    for bed in snapshot.get("beds", ()):
+        row_counts["beds"] += 1
+        bed_id = str(bed.get("id") or "").strip()
+        if not bed_id:
+            _issue(issues, "bed_missing_id")
+        else:
+            bed_ids.add(bed_id)
+        if str(bed.get("ward_id") or "") not in ward_ids:
+            _issue(issues, "bed_unknown_ward")
+        if bed.get("category", "general") not in valid_bed_categories:
+            _issue(issues, "bed_invalid_category")
+
     patient_ids: set[str] = set()
     mrns: Counter[str] = Counter()
     row_counts["patients"] = 0
@@ -148,6 +195,15 @@ def validate_snapshot(snapshot: Mapping[str, Iterable[Mapping[str, Any]]]) -> di
             if collection == "waitlist" and record.get("status") == "booked":
                 if str(record.get("appointment_id") or "") not in appointment_ids:
                     _issue(issues, "waitlist_booked_appointment_missing")
+            if collection == "admissions":
+                bed_id = str(record.get("bed_id") or "").strip()
+                if not bed_id:
+                    _issue(issues, "admission_missing_bed_mapping")
+                elif bed_id not in bed_ids:
+                    _issue(issues, "admission_unknown_bed")
+                ward_id = str(record.get("ward_id") or "").strip()
+                if ward_id and ward_id not in ward_ids:
+                    _issue(issues, "admission_unknown_ward")
             if collection == "invoices":
                 currency = record.get("currency")
                 total = record.get("total_minor")
@@ -250,7 +306,7 @@ def _target_schema_report(database_url: str) -> dict[str, Any]:
         "required_tables": len(REQUIRED_TABLES),
         "missing_tables": missing,
         "applied_migrations": migration_count,
-        "ready": not missing and migration_count >= 6,
+        "ready": not missing and migration_count >= 7,
     }
 
 
@@ -258,10 +314,13 @@ def run_preflight(mongo_url: str, database_name: str, database_url: str) -> dict
     projections = {
         "users": {"user_id": 1, "role": 1},
         "patients": {"id": 1, "mrn": 1, "dob": 1, "sex": 1, "status": 1, "assigned_doctor_id": 1},
+        "departments": {"id": 1, "code": 1, "name": 1, "description": 1},
+        "wards": {"id": 1, "department_id": 1, "name": 1, "description": 1},
+        "beds": {"id": 1, "ward_id": 1, "code": 1, "category": 1},
         "appointments": {"id": 1, "patient_id": 1, "doctor_id": 1, "scheduled_at": 1, "status": 1},
         "lab_orders": {"patient_id": 1, "status": 1},
         "appointment_waitlist": {"patient_id": 1, "status": 1, "appointment_id": 1},
-        "admissions": {"patient_id": 1, "status": 1},
+        "admissions": {"patient_id": 1, "status": 1, "ward_id": 1, "bed_id": 1, "ward": 1, "bed": 1},
         "invoices": {"patient_id": 1, "status": 1, "currency": 1, "total_minor": 1, "amount_paid_minor": 1},
         "prescriptions": {"patient_id": 1, "prescriber_id": 1},
         "consents": {"patient_id": 1, "scope": 1},

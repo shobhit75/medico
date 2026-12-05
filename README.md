@@ -248,3 +248,5 @@ The PostgreSQL target includes patient timeline events, user notifications and c
 
 
 The fifth PostgreSQL migration adds source-field parity columns for patient clinical details, prescribing instructions, lab notes, admission audit metadata, invoice metadata, consent recorder names, and clinical document metadata. See [docs/POSTGRES_FIELD_MAPPING.md](docs/POSTGRES_FIELD_MAPPING.md) before designing an ETL or cut-over.
+
+The relational target also retains department/ward descriptions and bed category. Since MongoDB ward records have no ward code while PostgreSQL requires a unique code, the ETL mapping specifies a deterministic generated code and requires the chosen value to be recorded in the migration manifest.

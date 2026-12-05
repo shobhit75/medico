@@ -20,7 +20,7 @@ def test_migrations_install_constraints_and_triggers():
             ).fetchall()
         }
         assert "appointments_no_overlapping_active_periods" in constraints
-        required_tables = {"doctor_availability", "patient_events", "user_notifications"}
+        required_tables = {"doctor_availability", "patient_events", "user_notifications", "departments", "wards", "beds"}
         present_tables = {
             row[0] for row in conn.execute(
                 "SELECT table_name FROM information_schema.tables WHERE table_schema='public'"
@@ -34,7 +34,7 @@ def test_migrations_install_constraints_and_triggers():
             ).fetchall()
         }
         assert triggers == {"appointments_validate_transition", "appointments_record_status_history"}
-        assert conn.execute("SELECT count(*) FROM schema_migrations").fetchone()[0] >= 6
+        assert conn.execute("SELECT count(*) FROM schema_migrations").fetchone()[0] >= 7
 
 
 def test_postgres_rejects_overlapping_slots_and_invalid_transitions():
@@ -202,3 +202,41 @@ def test_postgres_workflow_tables_and_availability_constraints():
                 conn.execute("DELETE FROM patients WHERE id=%s", (patient_id,))
                 conn.execute("DELETE FROM clinicians WHERE user_id=%s", (user_id,))
                 conn.execute("DELETE FROM app_users WHERE id=%s", (user_id,))
+
+
+
+def test_postgres_preserves_department_ward_description_and_bed_category():
+    department_id, ward_id, bed_id = uuid.uuid4(), uuid.uuid4(), uuid.uuid4()
+    with psycopg.connect(DATABASE_URL, autocommit=True) as conn:
+        try:
+            with conn.transaction():
+                conn.execute(
+                    "INSERT INTO departments(id,code,name,description) VALUES(%s,'CI-DEPT','CI Department','Synthetic department description')",
+                    (department_id,),
+                )
+                conn.execute(
+                    "INSERT INTO wards(id,department_id,code,name,description) VALUES(%s,%s,'CI-WARD','CI Ward','Synthetic ward description')",
+                    (ward_id, department_id),
+                )
+                conn.execute(
+                    "INSERT INTO beds(id,ward_id,code,category) VALUES(%s,%s,'CI-BED','icu')",
+                    (bed_id, ward_id),
+                )
+                rows = conn.execute(
+                    "SELECT d.description,w.description,b.category FROM departments d "
+                    "JOIN wards w ON w.department_id=d.id JOIN beds b ON b.ward_id=w.id "
+                    "WHERE b.id=%s",
+                    (bed_id,),
+                ).fetchone()
+                assert rows == ("Synthetic department description", "Synthetic ward description", "icu")
+                with pytest.raises(CheckViolation):
+                    with conn.transaction():
+                        conn.execute(
+                            "INSERT INTO beds(ward_id,code,category) VALUES(%s,'CI-BAD','unsupported')",
+                            (ward_id,),
+                        )
+        finally:
+            with conn.transaction():
+                conn.execute("DELETE FROM beds WHERE id=%s", (bed_id,))
+                conn.execute("DELETE FROM wards WHERE id=%s", (ward_id,))
+                conn.execute("DELETE FROM departments WHERE id=%s", (department_id,))
