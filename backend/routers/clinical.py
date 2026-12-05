@@ -179,18 +179,37 @@ async def list_admissions(status: str | None = "admitted", member: dict = Depend
 @router.post("/admissions", response_model=Admission, status_code=201)
 async def admit_patient(body: AdmissionCreate, member: dict = Depends(current_member)):
     _require(member, CLINICAL)
-    patient = await _patient(body.patient_id)
+    patient = await _patient(body.patient_id, member)
     if patient.get("status") == "discharged":
         raise HTTPException(status_code=409, detail="Reactivate the patient record before admission")
     active = await db.admissions.find_one({"patient_id": body.patient_id, "status": "admitted"})
     if active:
         raise HTTPException(status_code=409, detail="Patient already has an active admission")
-    occupied = await db.admissions.find_one({"ward": body.ward.strip(), "bed": body.bed.strip(), "status": "admitted"})
-    if occupied:
+
+    # When the hospital has configured its master directory, admission must use
+    # a registered active ward and bed. Legacy deployments with no directory
+    # configured can still enter the old text fields while they migrate.
+    ward_query = {"name": {"$regex": f"^{re.escape(body.ward.strip())}$", "$options": "i"}, "active": True}
+    ward = await db.wards.find_one(ward_query)
+    configured_wards = await db.wards.count_documents({"active": True})
+    if configured_wards and not ward:
+        raise HTTPException(status_code=422, detail="Select a registered active ward")
+    bed_record = None
+    if ward:
+        bed_record = await db.beds.find_one({
+            "ward_id": ward["id"], "code": body.bed.strip().upper(), "active": True,
+        })
+        if not bed_record:
+            raise HTTPException(status_code=422, detail="Select an active bed belonging to this ward")
+    ward_name = ward["name"] if ward else body.ward.strip()
+    bed_code = bed_record["code"] if bed_record else body.bed.strip()
+    occupied_query = {"ward": ward_name, "bed": bed_code, "status": "admitted"}
+    if await db.admissions.find_one(occupied_query):
         raise HTTPException(status_code=409, detail="That bed is already occupied")
     record = Admission(
-        patient_id=patient["id"], patient_name=patient["full_name"], ward=body.ward.strip(),
-        bed=body.bed.strip(), diagnosis=body.diagnosis.strip(), notes=body.notes.strip(),
+        patient_id=patient["id"], patient_name=patient["full_name"], ward=ward_name,
+        bed=bed_code, ward_id=ward["id"] if ward else "", bed_id=bed_record["id"] if bed_record else "",
+        diagnosis=body.diagnosis.strip(), notes=body.notes.strip(),
         admitted_by=member["user_id"], admitted_by_name=member.get("name", ""),
     )
     try:
@@ -222,7 +241,7 @@ async def discharge_patient(admission_id: str, member: dict = Depends(current_me
         {"id": doc["patient_id"], "status": "active"},
         {"$set": {"status": "discharged", "updated_at": now}},
     )
-    patient = await _patient(doc["patient_id"])
+    patient = await _patient(doc["patient_id"], member)
     await _event(patient, member, "discharge", f"Discharged from {doc['ward']}, bed {doc['bed']}",
                  {"admission_id": admission_id})
     await _audit(member, "discharge", "admission", admission_id, {"patient_id": doc["patient_id"]})
@@ -240,7 +259,7 @@ async def list_invoices(patient_id: str | None = None, member: dict = Depends(cu
 @router.post("/invoices", response_model=Invoice, status_code=201)
 async def create_invoice(body: InvoiceCreate, member: dict = Depends(current_member)):
     _require(member, BILLING)
-    patient = await _patient(body.patient_id)
+    patient = await _patient(body.patient_id, member)
     total = sum(line.quantity * line.unit_price_minor for line in body.lines)
     if total > 1_000_000_000:
         raise HTTPException(status_code=422, detail="Invoice total exceeds the allowed limit")
@@ -266,7 +285,7 @@ async def issue_invoice(invoice_id: str, member: dict = Depends(current_member))
     )
     if doc is None:
         raise HTTPException(status_code=409, detail="Draft invoice not found or already issued")
-    patient = await _patient(doc["patient_id"])
+    patient = await _patient(doc["patient_id"], member)
     await _event(patient, member, "billing", f"Invoice issued: {doc['currency']} {doc['total_minor'] / 100:.2f}",
                  {"invoice_id": invoice_id})
     await _audit(member, "issue", "invoice", invoice_id)
@@ -296,7 +315,7 @@ async def record_payment(invoice_id: str, body: PaymentCreate, member: dict = De
     )
     if doc is None:
         raise HTTPException(status_code=409, detail="Invoice changed; refresh before retrying payment")
-    patient = await _patient(doc["patient_id"])
+    patient = await _patient(doc["patient_id"], member)
     await _event(patient, member, "billing", f"Payment recorded: {doc['currency']} {payment.amount_minor / 100:.2f}",
                  {"invoice_id": invoice_id, "payment_id": payment.id})
     await _audit(member, "payment", "invoice", invoice_id, {"amount_minor": payment.amount_minor, "method": payment.method})
