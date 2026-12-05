@@ -511,3 +511,44 @@ async def test_orphaned_slot_reservation_is_reconciled_after_grace_period(api):
     reservations = lock["reservations"]
     assert len(reservations) == 1
     assert reservations[0]["appointment_id"] == response.json()["id"]
+
+
+@pytest.mark.asyncio(loop_scope="module")
+async def test_doctor_cannot_enumerate_or_download_unassigned_patient_files(api):
+    http, set_member = api
+    doctor_a = f"doctor-{uuid.uuid4()}"
+    doctor_b = f"doctor-{uuid.uuid4()}"
+    await seed_doctor(doctor_a)
+    await seed_doctor(doctor_b)
+    patient = await create_patient(http, set_member, doctor_a)
+
+    file_id = str(uuid.uuid4())
+    await db.files.insert_one({
+        "id": file_id,
+        "patient_id": patient["id"],
+        "patient_name": patient["full_name"],
+        "category": "other",
+        "storage_path": "synthetic/nonexistent-object.pdf",
+        "original_filename": "synthetic-document.pdf",
+        "content_type": "application/pdf",
+        "size": 128,
+        "is_deleted": False,
+        "uploaded_by": doctor_a,
+        "uploaded_by_name": "Synthetic uploader",
+        "created_at": datetime.now(timezone.utc),
+    })
+
+    set_member("doctor", doctor_b)
+    download = await http.get(f"/api/files/{file_id}/download")
+    missing = await http.get(f"/api/files/{uuid.uuid4()}/download")
+    delete = await http.delete(f"/api/files/{file_id}")
+
+    assert download.status_code == 404
+    assert missing.status_code == 404
+    assert download.json()["detail"] == missing.json()["detail"] == "File not found"
+    assert delete.status_code == 404
+    assert delete.json()["detail"] == "File not found"
+
+    # The object store lookup is only reached after patient-scope authorization.
+    record = await db.files.find_one({"id": file_id})
+    assert record is not None and record["is_deleted"] is False

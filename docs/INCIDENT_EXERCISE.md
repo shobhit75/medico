@@ -46,7 +46,7 @@ One person may hold several roles in a small tabletop, but decision ownership mu
 ## Required control checks
 
 - A doctor can retrieve only assigned patients; a non-assigned patient lookup returns the same 404 response as a missing patient.
-- File metadata and download routes perform patient-assignment checks before returning bytes.
+- File metadata and download routes perform patient-assignment checks before returning bytes; doctor-scope denials and missing file IDs use the same 404 response.
 - Laboratory and billing roles cannot open patient/document routes.
 - Document upload/download/delete and relevant access changes are auditable at the level the application supports.
 - Sessions, environment scoping and role changes are reviewed; no access token is copied into the incident record.

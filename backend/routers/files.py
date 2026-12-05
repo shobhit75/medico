@@ -177,7 +177,14 @@ async def download_file(file_id: str, member: dict = Depends(current_member)):
     rec = await db.files.find_one({"id": file_id, "is_deleted": False})
     if not rec:
         raise HTTPException(status_code=404, detail="File not found")
-    await _get_patient_for_file(rec["patient_id"], member)
+    try:
+        await _get_patient_for_file(rec["patient_id"], member)
+    except HTTPException as exc:
+        # For doctors, a file belonging to an unassigned patient must be
+        # indistinguishable from a missing file identifier.
+        if member.get("role") == "doctor" and exc.status_code == 404:
+            raise HTTPException(status_code=404, detail="File not found") from None
+        raise
     data, content_type = await run_in_threadpool(get_object, rec["storage_path"])
     safe_name = re.sub(r"[^A-Za-z0-9._ -]", "_", Path(rec["original_filename"]).name) or "document"
     return Response(
@@ -191,7 +198,12 @@ async def delete_file(file_id: str, member: dict = Depends(current_member)):
     rec = await db.files.find_one({"id": file_id, "is_deleted": False})
     if not rec:
         raise HTTPException(status_code=404, detail="File not found")
-    await _get_patient_for_file(rec["patient_id"], member)
+    try:
+        await _get_patient_for_file(rec["patient_id"], member)
+    except HTTPException as exc:
+        if member.get("role") == "doctor" and exc.status_code == 404:
+            raise HTTPException(status_code=404, detail="File not found") from None
+        raise
     if member["role"] != "admin" and rec.get("uploaded_by") != member["user_id"]:
         raise HTTPException(status_code=403, detail="Only the uploader or an admin can delete a document")
     await db.files.update_one({"id": file_id, "is_deleted": False}, {"$set": {"is_deleted": True}})
