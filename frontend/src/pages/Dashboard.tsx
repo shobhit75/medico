@@ -3,7 +3,7 @@ import { Link } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
 import { motion } from "motion/react";
 import { format } from "date-fns";
-import { ArrowRightLeft, CalendarDays, ClipboardList, FileText, Plus, ScanText, Sparkles } from "lucide-react";
+import { ArrowRightLeft, CalendarDays, ClipboardList, FileText, HeartPulse, Plus, ScanText, Sparkles } from "lucide-react";
 import type { LucideIcon } from "lucide-react";
 import { apiGet } from "@/lib/api";
 import type { DashboardData, EventType, Member, Patient } from "@/lib/types";
