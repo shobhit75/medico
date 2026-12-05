@@ -80,3 +80,10 @@ def require_role(*roles: str):
 async def move_retired_roles() -> None:
     for old, new in RETIRED_ROLES.items():
         await db.users.update_many({"role": old}, {"$set": {"role": new}})
+
+
+def ensure_patient_access(member: dict, patient: dict) -> None:
+    """Doctors are restricted to the patients assigned to their authenticated account."""
+    if member.get("role") == "doctor" and patient.get("assigned_doctor_id") != member.get("user_id"):
+        # 404 avoids confirming the existence of a patient outside the doctor's care.
+        raise HTTPException(status_code=404, detail="Patient not found")
