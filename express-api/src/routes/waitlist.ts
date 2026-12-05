@@ -47,6 +47,7 @@ interface AppointmentRow extends QueryResultRow {
   patient_id: string;
   clinician_id: string | null;
   status: string;
+  starts_at: Date;
 }
 
 const READ_ROLES = ["admin", "doctor", "nurse", "front_desk"];
@@ -339,6 +340,16 @@ export function createWaitlistRouter(database: Pool): Router {
         clinician_id: clinician?.id ?? null,
         priority: input.priority,
       });
+      if (clinician && clinician.id !== member.id) {
+        await client.query(
+          `
+            INSERT INTO user_notifications (user_id, kind, title, message, link)
+            VALUES ($1::uuid, 'waitlist', 'Patient added to wait-list',
+              'A patient is waiting for an appointment slot.', $2)
+          `,
+          [clinician.id, `/patients/${currentPatient.id}`],
+        );
+      }
 
       const entry = await selectWaitlistEntry(client, entryId, member);
       return { notFound: false as const, discharged: false as const, entry };
@@ -394,7 +405,7 @@ export function createWaitlistRouter(database: Pool): Router {
         const appt = await client.query<AppointmentRow>(
           `
             SELECT id::text AS id, patient_id::text AS patient_id,
-                   clinician_id::text AS clinician_id, status
+                   clinician_id::text AS clinician_id, status, starts_at
             FROM appointments
             WHERE id = $1::uuid
             FOR UPDATE
@@ -406,6 +417,7 @@ export function createWaitlistRouter(database: Pool): Router {
           !appointment ||
           appointment.patient_id !== existing.patient_id ||
           appointment.status !== "scheduled" ||
+          new Date(appointment.starts_at).getTime() <= Date.now() ||
           (existing.clinician_id && appointment.clinician_id !== existing.clinician_id)
         ) {
           return { notFound: false as const, conflict: true as const, entry: null };
@@ -439,6 +451,18 @@ export function createWaitlistRouter(database: Pool): Router {
         conflict: false as const,
         entry: await selectWaitlistEntry(client, idCheck.data, member),
       };
+    }).catch((error: unknown) => {
+      if (
+        typeof error === "object" &&
+        error !== null &&
+        "code" in error &&
+        "constraint" in error &&
+        (error as { code?: string }).code === "23505" &&
+        (error as { constraint?: string }).constraint === "appointment_waitlist_appointment_id_uq"
+      ) {
+        return { notFound: false as const, conflict: true as const, entry: null };
+      }
+      throw error;
     });
 
     if (outcome.notFound) {
