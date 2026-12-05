@@ -86,8 +86,8 @@ function escapeXhtml(value: string): string {
 }
 
 function fhirGender(value: string): string {
-  if (value === "male" || value === "female") return value;
-  return "other";
+  if (value === "male" || value === "female" || value === "other") return value;
+  return "unknown";
 }
 
 function fhirAppointmentStatus(value: string): string {
