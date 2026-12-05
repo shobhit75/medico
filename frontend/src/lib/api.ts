@@ -79,3 +79,26 @@ export async function apiStream(path: string, body: unknown, handlers: StreamHan
     }
   }
 }
+
+
+/** Authenticated document download; opening a raw URL would omit the Clerk token. */
+export async function apiDownload(path: string, filename: string): Promise<void> {
+  const token = await tokenGetter?.();
+  const headers: Record<string, string> = {};
+  if (token) headers.Authorization = `Bearer ${token}`;
+  const response = await fetch(`${BASE}${path}`, { headers });
+  if (!response.ok) {
+    const body = await response.json().catch(() => null);
+    throw new ApiError(response.status, body);
+  }
+  const blob = await response.blob();
+  const objectUrl = URL.createObjectURL(blob);
+  const anchor = document.createElement("a");
+  anchor.href = objectUrl;
+  anchor.download = filename;
+  anchor.rel = "noopener";
+  document.body.appendChild(anchor);
+  anchor.click();
+  anchor.remove();
+  window.setTimeout(() => URL.revokeObjectURL(objectUrl), 1000);
+}
