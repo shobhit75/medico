@@ -1,6 +1,7 @@
 """Appointments: timezone-aware scheduling, assignment checks and lifecycle transitions."""
 import logging
 import os
+import uuid
 from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 
