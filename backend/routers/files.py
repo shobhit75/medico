@@ -1,4 +1,5 @@
 """Clinical document storage with authenticated access and strict upload validation."""
+import json
 import logging
 import re
 import uuid
@@ -45,6 +46,41 @@ def _doc_text(data: bytes, content_type: str, filename: str) -> str:
     return ""
 
 
+def _validate_payload(ext: str, data: bytes) -> None:
+    """Reject extension-spoofed and malformed files before sending them to object storage."""
+    if ext == "pdf":
+        if not data.startswith(b"%PDF-"):
+            raise HTTPException(status_code=415, detail="The uploaded file is not a valid PDF")
+        try:
+            import io
+            from pypdf import PdfReader
+            reader = PdfReader(io.BytesIO(data), strict=True)
+            if reader.is_encrypted:
+                raise HTTPException(status_code=415, detail="Encrypted PDFs are not accepted")
+            if len(reader.pages) > 300:
+                raise HTTPException(status_code=413, detail="PDF exceeds the 300-page limit")
+        except HTTPException:
+            raise
+        except Exception:
+            raise HTTPException(status_code=415, detail="The uploaded PDF could not be validated")
+    elif ext == "png" and not data.startswith(b"\x89PNG\r\n\x1a\n"):
+        raise HTTPException(status_code=415, detail="PNG file signature is invalid")
+    elif ext in {"jpg", "jpeg"} and not data.startswith(b"\xff\xd8\xff"):
+        raise HTTPException(status_code=415, detail="JPEG file signature is invalid")
+    elif ext == "webp" and not (data.startswith(b"RIFF") and data[8:12] == b"WEBP"):
+        raise HTTPException(status_code=415, detail="WebP file signature is invalid")
+    elif ext in {"txt", "csv", "md", "json"}:
+        try:
+            decoded = data.decode("utf-8-sig", errors="strict")
+        except UnicodeDecodeError:
+            raise HTTPException(status_code=415, detail="Text documents must use UTF-8 encoding")
+        if ext == "json":
+            try:
+                json.loads(decoded)
+            except json.JSONDecodeError:
+                raise HTTPException(status_code=415, detail="The JSON document is malformed")
+
+
 async def _get_patient_for_file(patient_id: str, member: dict) -> dict:
     patient = await db.patients.find_one({"id": patient_id})
     if not patient:
@@ -81,6 +117,7 @@ async def upload_file(
         raise HTTPException(status_code=413, detail="File is too large (20 MB limit)")
     if not data:
         raise HTTPException(status_code=422, detail="The selected file is empty")
+    _validate_payload(ext, data)
     content_type = expected_type
     path = f"{APP_NAME}/patients/{patient_id}/{uuid.uuid4()}.{ext}"
     result = await run_in_threadpool(put_object, path, data, content_type)
