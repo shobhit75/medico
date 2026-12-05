@@ -7,7 +7,7 @@ Hospital, appointment and patient-care management workspace built with React, Ty
 ## Current capabilities
 
 - Clerk sign-in/sign-up and backend-verified session tokens.
-- Runtime staff roles: administrator, doctor, nurse and front desk. The assessment PostgreSQL reference schema defines two further roles (laboratory technician and billing officer), but separate runtime experiences for those roles are not yet complete.
+- Runtime staff roles: administrator, doctor, nurse, front desk, laboratory technician and billing officer. Laboratory staff work only in diagnostics; billing staff work in invoices/payments with a minimal patient name/MRN lookup.
 - Patient registration, registry search/filtering, patient details, clinical notes and status transitions.
 - Appointment booking, check-in, consultation lifecycle, cancellation, rescheduling, clinician ownership checks, weekly availability rules and configurable slot conflict checking.
 - Patient documents stored through the configured object-storage integration and served through authenticated backend downloads.
@@ -240,3 +240,8 @@ CI also performs a PostgreSQL custom-format dump and restores it into a fresh te
 
 
 Before any MongoDB-to-PostgreSQL data cut-over, run the read-only validation script documented in [docs/POSTGRES_MIGRATION_PREFLIGHT.md](docs/POSTGRES_MIGRATION_PREFLIGHT.md). It reports aggregate reference/data quality blockers and does not copy or modify records.
+
+
+## Relational migration inventory
+
+The PostgreSQL target includes patient timeline events, user notifications and clinician weekly availability, in addition to patient, appointment, consent, clinical, billing, resource and audit tables. The checksum-verified migration runner uses numbered immutable migrations. Run the read-only MongoDB-to-PostgreSQL preflight in [docs/POSTGRES_MIGRATION_PREFLIGHT.md](docs/POSTGRES_MIGRATION_PREFLIGHT.md) before designing an ETL/cut-over. Runtime business routes remain MongoDB-backed until a separately reviewed migration is performed.

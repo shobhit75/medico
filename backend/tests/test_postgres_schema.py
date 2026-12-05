@@ -20,6 +20,13 @@ def test_migrations_install_constraints_and_triggers():
             ).fetchall()
         }
         assert "appointments_no_overlapping_active_periods" in constraints
+        required_tables = {"doctor_availability", "patient_events", "user_notifications"}
+        present_tables = {
+            row[0] for row in conn.execute(
+                "SELECT table_name FROM information_schema.tables WHERE table_schema='public'"
+            ).fetchall()
+        }
+        assert required_tables <= present_tables
         triggers = {
             row[0] for row in conn.execute(
                 "SELECT tgname FROM pg_trigger WHERE NOT tgisinternal "
@@ -27,7 +34,7 @@ def test_migrations_install_constraints_and_triggers():
             ).fetchall()
         }
         assert triggers == {"appointments_validate_transition", "appointments_record_status_history"}
-        assert conn.execute("SELECT count(*) FROM schema_migrations").fetchone()[0] >= 2
+        assert conn.execute("SELECT count(*) FROM schema_migrations").fetchone()[0] >= 3
 
 
 def test_postgres_rejects_overlapping_slots_and_invalid_transitions():

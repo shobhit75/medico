@@ -53,3 +53,6 @@ Protect backups with encryption and restricted access before moving them off-hos
 ## Automated backup/restore evidence
 
 CI verifies the PostgreSQL assessment schema can be dumped in custom format, restored into an isolated empty database, and queried for both applied migration records. This is a repeatable database-engine smoke test using synthetic schema data. It does not prove backup completeness for the live MongoDB application store, off-site retention, encryption-key recovery, point-in-time recovery, RPO/RTO targets or a production disaster-recovery drill.
+
+
+The PostgreSQL development schema now includes tables for user notifications, patient timeline events and weekly clinician availability. The MongoDB application runtime remains active; the target schema does not imply a live-data migration.

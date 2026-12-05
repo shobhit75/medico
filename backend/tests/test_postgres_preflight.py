@@ -20,6 +20,10 @@ def test_preflight_accepts_consistent_synthetic_relational_dataset():
         "prescriptions": [{"patient_id":"p-1","prescriber_id":"doctor-1"}],
         "consents": [{"patient_id":"p-1","scope":"interoperability"}],
         "files": [{"patient_id":"p-1"}],
+        "events": [{"patient_id":"p-1","author_id":"doctor-1"}],
+        "doctor_availability": [{"doctor_id":"doctor-1","weekday":1,"start_time":"09:00","end_time":"17:00","slot_minutes":30}],
+        "notifications": [{"user_id":"doctor-1"}],
+        "audit_logs": [{"actor_id":"doctor-1"}],
     })
     assert report["ready_for_review"] is True
     assert report["violation_total"] == 0
@@ -44,11 +48,18 @@ def test_preflight_reports_reference_and_data_quality_issues_without_ids():
         "prescriptions": [{"patient_id":"missing-patient","prescriber_id":"missing-doctor"}],
         "consents": [{"patient_id":"missing-patient","scope":"unknown"}],
         "files": [{"patient_id":"missing-patient"}],
+        "events": [{"patient_id":"missing-patient","author_id":"missing-user"}],
+        "doctor_availability": [{"doctor_id":"missing-doctor","weekday":8,"start_time":"17:00","end_time":"09:00","slot_minutes":5}],
+        "notifications": [{"user_id":"missing-user"}],
+        "audit_logs": [{"actor_id":"missing-user"}],
     })
     assert report["ready_for_review"] is False
     assert report["violation_total"] > 10
     assert "patient_duplicate_mrn" in report["violations"]
     assert "appointment_unknown_patient" in report["violations"]
     assert "invoice_invalid_minor_unit_amounts" in report["violations"]
+    assert "event_unknown_patient" in report["violations"]
+    assert "availability_unknown_clinician" in report["violations"]
+    assert "notification_unknown_user" in report["violations"]
     assert "DUP" not in str(report)
     assert "missing-patient" not in str(report)

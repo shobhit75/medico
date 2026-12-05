@@ -14,7 +14,7 @@ MONGO_URL="$MONGO_URL" DB_NAME="medicore" DATABASE_URL="$DATABASE_URL" python -m
 The command checks connectivity, the PostgreSQL target table/migration inventory, and projected MongoDB records for:
 - missing/duplicate patient identifiers and invalid demographics/statuses
 - assigned clinician and appointment references
-- lab, prescription, admission, wait-list, file and consent references
+- lab, prescription, admission, wait-list, file, consent, timeline-event, schedule, notification and audit-actor references
 - invoice currency, status and integer-minor-unit balance consistency
 
 The JSON report contains collection counts and aggregate issue codes only. It never emits patient names, MRNs, emails, record IDs or clinical content. Exit code 0 means the data appears ready for a human migration review; exit code 2 means review blockers were detected.
@@ -26,3 +26,6 @@ The JSON report contains collection counts and aggregate issue codes only. It ne
 - Large installations should run this in a maintenance/read replica context and assess index/query load before execution.
 - Any actual migration needs a reviewed field mapping, snapshot/backup, deterministic ID reconciliation, transaction strategy, downtime or change-capture plan, row-count and checksum reconciliation, and a rollback plan.
 - Do not run an unreviewed cut-over against production data. The API runtime continues to use MongoDB after the preflight.
+
+
+The preflight includes MongoDB `events`, `doctor_availability`, `notifications` and `audit_logs` collections. It verifies their patient/user/clinician references and schedule bounds. Imported user/author/actor and clinician identifiers must be resolved from the source Clerk subject into the PostgreSQL `app_users.id`/clinician UUIDs by the separately reviewed ETL; the preflight itself never rewrites or maps identifiers.

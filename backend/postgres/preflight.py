@@ -30,6 +30,7 @@ REQUIRED_TABLES = {
     "appointment_waitlist", "encounters", "prescriptions", "prescription_items",
     "lab_orders", "lab_observations", "wards", "beds", "admissions", "invoices",
     "invoice_lines", "payments", "clinical_documents", "audit_events",
+    "doctor_availability", "patient_events", "user_notifications",
 }
 
 
@@ -179,6 +180,49 @@ def validate_snapshot(snapshot: Mapping[str, Iterable[Mapping[str, Any]]]) -> di
         if str(file_record.get("patient_id") or "") not in patient_ids:
             _issue(issues, "file_unknown_patient")
 
+    row_counts["events"] = 0
+    for event in snapshot.get("events", ()):
+        row_counts["events"] += 1
+        if str(event.get("patient_id") or "") not in patient_ids:
+            _issue(issues, "event_unknown_patient")
+        author_id = str(event.get("author_id") or "").strip()
+        if author_id and author_id not in user_ids:
+            _issue(issues, "event_unknown_author")
+
+    row_counts["doctor_availability"] = 0
+    for schedule in snapshot.get("doctor_availability", ()):
+        row_counts["doctor_availability"] += 1
+        if str(schedule.get("doctor_id") or "") not in doctor_ids:
+            _issue(issues, "availability_unknown_clinician")
+        weekday = schedule.get("weekday")
+        if not isinstance(weekday, int) or weekday < 0 or weekday > 6:
+            _issue(issues, "availability_invalid_weekday")
+        start_time = str(schedule.get("start_time") or "")
+        end_time = str(schedule.get("end_time") or "")
+        if len(start_time) != 5 or len(end_time) != 5 or start_time >= end_time:
+            _issue(issues, "availability_invalid_time_window")
+        slot_minutes = schedule.get("slot_minutes", 30)
+        if (
+            not isinstance(slot_minutes, int)
+            or slot_minutes < 10
+            or slot_minutes > 240
+            or (60 % slot_minutes != 0 and slot_minutes not in {90, 120, 180, 240})
+        ):
+            _issue(issues, "availability_invalid_slot_length")
+
+    row_counts["notifications"] = 0
+    for notification in snapshot.get("notifications", ()):
+        row_counts["notifications"] += 1
+        if str(notification.get("user_id") or "") not in user_ids:
+            _issue(issues, "notification_unknown_user")
+
+    row_counts["audit_logs"] = 0
+    for audit in snapshot.get("audit_logs", ()):
+        row_counts["audit_logs"] += 1
+        actor_id = str(audit.get("actor_id") or "").strip()
+        if actor_id and actor_id not in user_ids:
+            _issue(issues, "audit_event_unknown_actor")
+
     return {
         "source_counts": row_counts,
         "violations": dict(sorted(issues.items())),
@@ -206,7 +250,7 @@ def _target_schema_report(database_url: str) -> dict[str, Any]:
         "required_tables": len(REQUIRED_TABLES),
         "missing_tables": missing,
         "applied_migrations": migration_count,
-        "ready": not missing and migration_count >= 2,
+        "ready": not missing and migration_count >= 3,
     }
 
 
@@ -222,6 +266,10 @@ def run_preflight(mongo_url: str, database_name: str, database_url: str) -> dict
         "prescriptions": {"patient_id": 1, "prescriber_id": 1},
         "consents": {"patient_id": 1, "scope": 1},
         "files": {"patient_id": 1},
+        "events": {"patient_id": 1, "author_id": 1},
+        "doctor_availability": {"doctor_id": 1, "weekday": 1, "start_time": 1, "end_time": 1, "slot_minutes": 1},
+        "notifications": {"user_id": 1},
+        "audit_logs": {"actor_id": 1},
     }
     with MongoClient(mongo_url, serverSelectionTimeoutMS=5000, connectTimeoutMS=5000) as client:
         mongo_db = client[database_name]
