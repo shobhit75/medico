@@ -142,6 +142,46 @@ async def _release_slot_reservations(
         )
 
 
+async def _prune_stale_slot_reservations(doctor_id: str, local_date: str) -> None:
+    """Remove abandoned or terminal reservations after a conservative grace period.
+
+    A worker may stop after reserving but before inserting an appointment. Such a
+    pending reservation is retained for ten minutes to avoid racing a slow request,
+    then removed if no active appointment with that ID exists. Terminal appointment
+    reservations are also reconciled once their reservation is older than the grace.
+    """
+    lock_id = f"{doctor_id}:{local_date}"
+    lock = await db.appointment_slot_locks.find_one(
+        {"_id": lock_id}, {"reservations": 1}
+    )
+    if not lock:
+        return
+
+    cutoff = datetime.now(timezone.utc) - timedelta(minutes=10)
+    for reservation in lock.get("reservations", []):
+        reserved_at = reservation.get("reserved_at")
+        if not isinstance(reserved_at, datetime):
+            continue
+        if reserved_at.tzinfo is None or reserved_at.utcoffset() is None:
+            reserved_at = reserved_at.replace(tzinfo=timezone.utc)
+        if reserved_at > cutoff:
+            continue
+        appointment = await db.appointments.find_one(
+            {"id": reservation.get("appointment_id")},
+            {"_id": 0, "status": 1},
+        )
+        if appointment and appointment.get("status") in ACTIVE_SLOT_STATUSES:
+            continue
+        await db.appointment_slot_locks.update_one(
+            {"_id": lock_id},
+            {"$pull": {"reservations": {"reservation_id": reservation.get("reservation_id")}},
+             "$set": {"updated_at": datetime.now(timezone.utc)}},
+        )
+    await db.appointment_slot_locks.delete_one(
+        {"_id": lock_id, "reservations": {"$size": 0}}
+    )
+
+
 async def _reserve_slot(
     doctor_id: str,
     appointment_id: str,
@@ -176,10 +216,12 @@ async def _reserve_slot(
         "appointment_id": appointment_id,
         "start_at": start_utc,
         "end_at": end_utc,
+        "reserved_at": datetime.now(timezone.utc),
     }
 
     try:
         for local_day in local_days:
+            await _prune_stale_slot_reservations(doctor_id, local_day.isoformat())
             lock_id = f"{doctor_id}:{local_day.isoformat()}"
             overlap: dict = {
                 "start_at": {"$lt": end_utc},

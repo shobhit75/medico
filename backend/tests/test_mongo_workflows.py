@@ -9,7 +9,9 @@ from __future__ import annotations
 import asyncio
 import os
 import uuid
+import os
 from datetime import datetime, timedelta, timezone
+from zoneinfo import ZoneInfo
 
 import httpx
 import pytest
@@ -465,3 +467,44 @@ async def test_concurrent_waitlist_transitions_leave_one_compare_and_set_winner(
     assert statuses.count(409) == 1, [(response.status_code, response.text) for response in (contacted, cancelled)]
     persisted = await db.appointment_waitlist.find_one({"id": entry_id})
     assert persisted["status"] in {"contacted", "cancelled"}
+
+
+@pytest.mark.asyncio(loop_scope="module")
+async def test_orphaned_slot_reservation_is_reconciled_after_grace_period(api):
+    http, set_member = api
+    doctor_id = f"doctor-{uuid.uuid4()}"
+    await seed_doctor(doctor_id)
+    patient = await create_patient(http, set_member, doctor_id)
+    scheduled_at = (datetime.now(timezone.utc) + timedelta(days=22)).replace(
+        second=0, microsecond=0
+    )
+    zone = ZoneInfo(os.getenv("APP_TZ", "Asia/Kolkata"))
+    local_date = scheduled_at.astimezone(zone).date().isoformat()
+    lock_id = f"{doctor_id}:{local_date}"
+    now = datetime.now(timezone.utc)
+    await db.appointment_slot_locks.insert_one({
+        "_id": lock_id,
+        "doctor_id": doctor_id,
+        "local_date": local_date,
+        "reservations": [{
+            "reservation_id": "synthetic-orphan-reservation",
+            "appointment_id": "synthetic-missing-appointment",
+            "start_at": scheduled_at,
+            "end_at": scheduled_at + timedelta(minutes=30),
+            "reserved_at": now - timedelta(minutes=20),
+        }],
+        "updated_at": now - timedelta(minutes=20),
+    })
+
+    set_member("doctor", doctor_id)
+    response = await http.post("/api/appointments", json={
+        "patient_id": patient["id"],
+        "doctor_id": doctor_id,
+        "scheduled_at": scheduled_at.isoformat(),
+        "reason": "Synthetic booking after orphan reconciliation",
+    })
+    assert response.status_code == 201, response.text
+    lock = await db.appointment_slot_locks.find_one({"_id": lock_id})
+    reservations = lock["reservations"]
+    assert len(reservations) == 1
+    assert reservations[0]["appointment_id"] == response.json()["id"]

@@ -275,3 +275,5 @@ The PostgreSQL schema is still an assessment target with read-only MongoDB prefl
 Frontend CI runs the role landing-policy unit tests: administrators/doctors/nurses/front desk go to the clinical dashboard; lab technicians and billing officers land in their role-scoped Clinical operations tabs.
 
 Appointment booking uses an atomic per-clinician/local-day MongoDB reservation document to prevent concurrent API workers from double-booking an active slot. Reservations move on reschedule and are released on completion, cancellation or no-show. CI includes concurrent booking, reschedule/release and competing wait-list transition tests.
+
+The scheduling reservation design and its crash-recovery grace period are documented in [docs/SCHEDULING_CONCURRENCY.md](docs/SCHEDULING_CONCURRENCY.md).
