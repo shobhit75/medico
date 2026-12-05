@@ -134,7 +134,7 @@ async def test_appointment_lifecycle_and_waitlist_booking(api):
         "scheduled_at": scheduled_at.isoformat(),
         "reason": "Synthetic integration test",
     })
-    assert appointment_response.status_code == 200, appointment_response.text
+    assert appointment_response.status_code == 201, appointment_response.text
     appointment = appointment_response.json()
 
     set_member("nurse", nurse_id)
