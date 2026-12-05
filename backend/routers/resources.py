@@ -88,7 +88,19 @@ async def list_beds(ward_id: str | None = None, member: dict = Depends(current_m
     if ward_id:
         query["ward_id"] = ward_id
     docs = await db.beds.find(query).sort([("ward_name", 1), ("code", 1)]).to_list(2000)
-    return [Bed(**doc) for doc in docs]
+    active_admissions = await db.admissions.find(
+        {"status": "admitted"}, {"_id": 0, "bed_id": 1, "ward": 1, "bed": 1}
+    ).to_list(5000)
+    occupied_ids = {row.get("bed_id") for row in active_admissions if row.get("bed_id")}
+    occupied_legacy = {(row.get("ward", "").casefold(), row.get("bed", "").casefold()) for row in active_admissions}
+    return [
+        Bed(**{
+            **doc,
+            "occupied": doc["id"] in occupied_ids
+                or (doc.get("ward_name", "").casefold(), doc.get("code", "").casefold()) in occupied_legacy,
+        })
+        for doc in docs
+    ]
 
 
 @router.post("/wards/{ward_id}/beds", response_model=Bed, status_code=201)
