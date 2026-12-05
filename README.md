@@ -252,3 +252,8 @@ The fifth PostgreSQL migration adds source-field parity columns for patient clin
 The relational target also retains department/ward descriptions and bed category. Since MongoDB ward records have no ward code while PostgreSQL requires a unique code, the ETL mapping specifies a deterministic generated code and requires the chosen value to be recorded in the migration manifest.
 
 The PostgreSQL target now includes the relational encounter entity; the current MongoDB runtime does not have a dedicated encounters collection, so the field map explicitly treats encounter backfill as a separately approved transformation rather than deriving one from every appointment.
+
+
+## Disposable MongoDB workflow integration tests
+
+Backend CI starts an isolated MongoDB 7 service and uses the dedicated `medicore_ci` database. ASGI tests inject synthetic staff identities at the `current_member` dependency boundary and exercise real FastAPI routes against MongoDB for patient assignment/IDOR, appointment lifecycle, wait-list booking, consent-gated FHIR export, billing lookup and concurrent invoice payments. The database is dropped before and after the suite. This tests application workflows and MongoDB persistence; it does not test the live Clerk token exchange or external provider delivery.
