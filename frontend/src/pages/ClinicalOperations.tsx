@@ -187,7 +187,7 @@ function DiagnosticsPanel({ patients }: { patients: Patient[] }) {
 }
 
 type WardOption = { id: string; name: string; department_name: string; active: boolean };
-type BedOption = { id: string; ward_id: string; code: string; category: string; active: boolean };
+type BedOption = { id: string; ward_id: string; code: string; category: string; active: boolean; occupied: boolean };
 
 function AdmissionsPanel({ patients, role }: { patients: Patient[]; role: string }) {
   const qc = useQueryClient();
@@ -238,8 +238,8 @@ function AdmissionsPanel({ patients, role }: { patients: Patient[]; role: string
               </select>
             </label>
             <label className={fieldLabel}>Bed *
-              <select required className={field} value={bed} disabled={!wardId || !beds?.length} onChange={(e) => setBed(e.target.value)}>
-                <option value="">Select registered bed</option>{beds?.map((item) => <option key={item.id} value={item.code}>{item.code} · {item.category}</option>)}
+              <select required className={field} value={bed} disabled={!wardId || !beds?.some((item) => !item.occupied)} onChange={(e) => setBed(e.target.value)}>
+                <option value="">Select registered bed</option>{beds?.filter((item) => !item.occupied).map((item) => <option key={item.id} value={item.code}>{item.code} · {item.category}</option>)}
               </select>
             </label>
           </> : <>
