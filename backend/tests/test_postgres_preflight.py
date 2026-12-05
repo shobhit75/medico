@@ -1,0 +1,54 @@
+from datetime import datetime, timezone
+from postgres.preflight import validate_snapshot
+
+
+def test_preflight_accepts_consistent_synthetic_relational_dataset():
+    report = validate_snapshot({
+        "users": [{"user_id":"doctor-1","role":"doctor"}],
+        "patients": [{
+            "id":"p-1","mrn":"MC-001","dob":"1990-01-01","sex":"female",
+            "status":"active","assigned_doctor_id":"doctor-1"
+        }],
+        "appointments": [{
+            "id":"a-1","patient_id":"p-1","doctor_id":"doctor-1",
+            "scheduled_at":datetime.now(timezone.utc),"status":"scheduled"
+        }],
+        "lab_orders": [{"patient_id":"p-1","status":"ordered"}],
+        "waitlist": [{"patient_id":"p-1","status":"waiting"}],
+        "admissions": [{"patient_id":"p-1","status":"admitted"}],
+        "invoices": [{"patient_id":"p-1","status":"issued","currency":"INR","total_minor":1000,"amount_paid_minor":0}],
+        "prescriptions": [{"patient_id":"p-1","prescriber_id":"doctor-1"}],
+        "consents": [{"patient_id":"p-1","scope":"interoperability"}],
+        "files": [{"patient_id":"p-1"}],
+    })
+    assert report["ready_for_review"] is True
+    assert report["violation_total"] == 0
+    assert report["source_counts"]["patients"] == 1
+
+
+def test_preflight_reports_reference_and_data_quality_issues_without_ids():
+    report = validate_snapshot({
+        "users": [{"user_id":"nurse-1","role":"nurse"}],
+        "patients": [
+            {"id":"p-1","mrn":"DUP","dob":"bad-date","sex":"unknown","status":"broken","assigned_doctor_id":"missing-doctor"},
+            {"id":"p-2","mrn":"DUP","dob":"1990-01-01","sex":"female","status":"active"},
+        ],
+        "appointments": [{
+            "id":"a-1","patient_id":"missing-patient","doctor_id":"missing-doctor",
+            "scheduled_at":"not-a-date","status":"unexpected"
+        }],
+        "lab_orders": [{"patient_id":"missing-patient","status":"bogus"}],
+        "waitlist": [{"patient_id":"p-1","status":"booked","appointment_id":"missing-appointment"}],
+        "admissions": [{"patient_id":"missing-patient","status":"admitted"}],
+        "invoices": [{"patient_id":"missing-patient","status":"issued","currency":"XXX","total_minor":10,"amount_paid_minor":11}],
+        "prescriptions": [{"patient_id":"missing-patient","prescriber_id":"missing-doctor"}],
+        "consents": [{"patient_id":"missing-patient","scope":"unknown"}],
+        "files": [{"patient_id":"missing-patient"}],
+    })
+    assert report["ready_for_review"] is False
+    assert report["violation_total"] > 10
+    assert "patient_duplicate_mrn" in report["violations"]
+    assert "appointment_unknown_patient" in report["violations"]
+    assert "invoice_invalid_minor_unit_amounts" in report["violations"]
+    assert "DUP" not in str(report)
+    assert "missing-patient" not in str(report)

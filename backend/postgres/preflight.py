@@ -1,0 +1,257 @@
+"""Read-only MongoDB to PostgreSQL migration preflight.
+
+This command never writes to either database and never prints patient identifiers,
+names, contact details or record content. It reports aggregate counts and issue
+codes so a migration can be planned before any write-enabled ETL is approved.
+"""
+from __future__ import annotations
+
+import json
+import os
+from collections import Counter
+from datetime import date, datetime
+from typing import Any, Iterable, Mapping
+
+import psycopg
+from pymongo import MongoClient
+
+VALID_ROLES = {"admin", "doctor", "nurse", "front_desk", "lab_technician", "billing_officer"}
+PATIENT_STATUSES = {"intake", "active", "discharged"}
+APPOINTMENT_STATUSES = {"scheduled", "checked_in", "in_consultation", "completed", "cancelled", "no_show"}
+LAB_STATUSES = {"ordered", "collected", "processing", "completed", "cancelled"}
+WAITLIST_STATUSES = {"waiting", "contacted", "booked", "cancelled"}
+ADMISSION_STATUSES = {"admitted", "discharged"}
+INVOICE_STATUSES = {"draft", "issued", "part_paid", "paid", "void"}
+CONSENT_SCOPES = {"treatment", "records", "interoperability", "analytics", "notifications"}
+
+REQUIRED_TABLES = {
+    "app_users", "roles", "user_roles", "departments", "clinicians", "patients",
+    "patient_consents", "appointments", "appointment_status_history",
+    "appointment_waitlist", "encounters", "prescriptions", "prescription_items",
+    "lab_orders", "lab_observations", "wards", "beds", "admissions", "invoices",
+    "invoice_lines", "payments", "clinical_documents", "audit_events",
+}
+
+
+def _valid_date(value: Any) -> bool:
+    if isinstance(value, datetime):
+        return True
+    if isinstance(value, date):
+        return True
+    if not isinstance(value, str):
+        return False
+    try:
+        date.fromisoformat(value[:10])
+        return True
+    except ValueError:
+        return False
+
+
+def _valid_datetime(value: Any) -> bool:
+    if isinstance(value, datetime):
+        return True
+    if isinstance(value, str):
+        try:
+            datetime.fromisoformat(value.replace("Z", "+00:00"))
+            return True
+        except ValueError:
+            return False
+    return False
+
+
+def _issue(issues: Counter[str], code: str) -> None:
+    issues[code] += 1
+
+
+def validate_snapshot(snapshot: Mapping[str, Iterable[Mapping[str, Any]]]) -> dict[str, Any]:
+    """Validate projected collection cursors and return aggregate-only results."""
+    issues: Counter[str] = Counter()
+    row_counts: dict[str, int] = {}
+
+    user_ids: set[str] = set()
+    doctor_ids: set[str] = set()
+    row_counts["users"] = 0
+    for user in snapshot.get("users", ()):
+        row_counts["users"] += 1
+        uid = str(user.get("user_id") or "").strip()
+        role = str(user.get("role") or "").strip()
+        if not uid:
+            _issue(issues, "user_missing_external_subject")
+            continue
+        user_ids.add(uid)
+        if role not in VALID_ROLES:
+            _issue(issues, "user_invalid_role")
+        if role in {"doctor", "admin"}:
+            doctor_ids.add(uid)
+
+    patient_ids: set[str] = set()
+    mrns: Counter[str] = Counter()
+    row_counts["patients"] = 0
+    for patient in snapshot.get("patients", ()):
+        row_counts["patients"] += 1
+        pid = str(patient.get("id") or "").strip()
+        mrn = str(patient.get("mrn") or "").strip()
+        if not pid:
+            _issue(issues, "patient_missing_id")
+        elif pid in patient_ids:
+            _issue(issues, "patient_duplicate_id")
+        else:
+            patient_ids.add(pid)
+        if not mrn:
+            _issue(issues, "patient_missing_mrn")
+        else:
+            mrns[mrn] += 1
+        if not _valid_date(patient.get("dob")):
+            _issue(issues, "patient_invalid_dob")
+        if patient.get("sex") not in {"female", "male", "other"}:
+            _issue(issues, "patient_invalid_sex")
+        if patient.get("status", "intake") not in PATIENT_STATUSES:
+            _issue(issues, "patient_invalid_status")
+        assigned = str(patient.get("assigned_doctor_id") or "").strip()
+        if assigned and assigned not in doctor_ids:
+            _issue(issues, "patient_unknown_assigned_doctor")
+    for count in mrns.values():
+        if count > 1:
+            _issue(issues, "patient_duplicate_mrn")
+
+    appointment_ids: set[str] = set()
+    row_counts["appointments"] = 0
+    for appt in snapshot.get("appointments", ()):
+        row_counts["appointments"] += 1
+        aid = str(appt.get("id") or "").strip()
+        if aid:
+            appointment_ids.add(aid)
+        if str(appt.get("patient_id") or "") not in patient_ids:
+            _issue(issues, "appointment_unknown_patient")
+        doctor_id = str(appt.get("doctor_id") or "").strip()
+        if doctor_id and doctor_id not in doctor_ids:
+            _issue(issues, "appointment_unknown_clinician")
+        if appt.get("status") not in APPOINTMENT_STATUSES:
+            _issue(issues, "appointment_invalid_status")
+        if not _valid_datetime(appt.get("scheduled_at")):
+            _issue(issues, "appointment_invalid_scheduled_at")
+
+    for collection, status_values, entity_name in (
+        ("lab_orders", LAB_STATUSES, "lab_order"),
+        ("waitlist", WAITLIST_STATUSES, "waitlist"),
+        ("admissions", ADMISSION_STATUSES, "admission"),
+        ("invoices", INVOICE_STATUSES, "invoice"),
+    ):
+        row_counts[collection] = 0
+        for record in snapshot.get(collection, ()):
+            row_counts[collection] += 1
+            if str(record.get("patient_id") or "") not in patient_ids:
+                _issue(issues, f"{entity_name}_unknown_patient")
+            if record.get("status") not in status_values:
+                _issue(issues, f"{entity_name}_invalid_status")
+            if collection == "waitlist" and record.get("status") == "booked":
+                if str(record.get("appointment_id") or "") not in appointment_ids:
+                    _issue(issues, "waitlist_booked_appointment_missing")
+            if collection == "invoices":
+                currency = record.get("currency")
+                total = record.get("total_minor")
+                paid = record.get("amount_paid_minor", 0)
+                if currency not in {"INR", "USD", "EUR", "GBP"}:
+                    _issue(issues, "invoice_invalid_currency")
+                if not isinstance(total, int) or not isinstance(paid, int) or total < 0 or paid < 0 or paid > total:
+                    _issue(issues, "invoice_invalid_minor_unit_amounts")
+
+    row_counts["prescriptions"] = 0
+    for prescription in snapshot.get("prescriptions", ()):
+        row_counts["prescriptions"] += 1
+        if str(prescription.get("patient_id") or "") not in patient_ids:
+            _issue(issues, "prescription_unknown_patient")
+        prescriber = str(prescription.get("prescriber_id") or "").strip()
+        if prescriber and prescriber not in doctor_ids:
+            _issue(issues, "prescription_unknown_prescriber")
+
+    row_counts["consents"] = 0
+    for consent in snapshot.get("consents", ()):
+        row_counts["consents"] += 1
+        if str(consent.get("patient_id") or "") not in patient_ids:
+            _issue(issues, "consent_unknown_patient")
+        if consent.get("scope") not in CONSENT_SCOPES:
+            _issue(issues, "consent_invalid_scope")
+
+    row_counts["files"] = 0
+    for file_record in snapshot.get("files", ()):
+        row_counts["files"] += 1
+        if str(file_record.get("patient_id") or "") not in patient_ids:
+            _issue(issues, "file_unknown_patient")
+
+    return {
+        "source_counts": row_counts,
+        "violations": dict(sorted(issues.items())),
+        "violation_total": sum(issues.values()),
+        "ready_for_review": not issues,
+    }
+
+
+def _target_schema_report(database_url: str) -> dict[str, Any]:
+    with psycopg.connect(database_url) as conn:
+        conn.execute("SET TRANSACTION READ ONLY")
+        existing = {
+            row[0] for row in conn.execute(
+                "SELECT table_name FROM information_schema.tables "
+                "WHERE table_schema='public' AND table_type='BASE TABLE'"
+            ).fetchall()
+        }
+        migration_table_exists = "schema_migrations" in existing
+        migration_count = (
+            conn.execute("SELECT count(*) FROM schema_migrations").fetchone()[0]
+            if migration_table_exists else 0
+        )
+    missing = sorted(REQUIRED_TABLES - existing)
+    return {
+        "required_tables": len(REQUIRED_TABLES),
+        "missing_tables": missing,
+        "applied_migrations": migration_count,
+        "ready": not missing and migration_count >= 2,
+    }
+
+
+def run_preflight(mongo_url: str, database_name: str, database_url: str) -> dict[str, Any]:
+    projections = {
+        "users": {"user_id": 1, "role": 1},
+        "patients": {"id": 1, "mrn": 1, "dob": 1, "sex": 1, "status": 1, "assigned_doctor_id": 1},
+        "appointments": {"id": 1, "patient_id": 1, "doctor_id": 1, "scheduled_at": 1, "status": 1},
+        "lab_orders": {"patient_id": 1, "status": 1},
+        "waitlist": {"patient_id": 1, "status": 1, "appointment_id": 1},
+        "admissions": {"patient_id": 1, "status": 1},
+        "invoices": {"patient_id": 1, "status": 1, "currency": 1, "total_minor": 1, "amount_paid_minor": 1},
+        "prescriptions": {"patient_id": 1, "prescriber_id": 1},
+        "consents": {"patient_id": 1, "scope": 1},
+        "files": {"patient_id": 1},
+    }
+    with MongoClient(mongo_url, serverSelectionTimeoutMS=5000, connectTimeoutMS=5000) as client:
+        mongo_db = client[database_name]
+        mongo_db.command("ping")
+        snapshot = {
+            name: mongo_db[name].find({}, projection).batch_size(1000)
+            for name, projection in projections.items()
+        }
+        source = validate_snapshot(snapshot)
+    target = _target_schema_report(database_url)
+    return {
+        "mode": "read_only_preflight",
+        "source_database": database_name,
+        "source": source,
+        "target": target,
+        "ready_for_migration_review": source["ready_for_review"] and target["ready"],
+        "data_copied": False,
+    }
+
+
+if __name__ == "__main__":
+    mongo_url = os.getenv("MONGO_URL")
+    database_name = os.getenv("DB_NAME", "medicore")
+    database_url = os.getenv("DATABASE_URL")
+    if not mongo_url or not database_url:
+        raise SystemExit("Set MONGO_URL and DATABASE_URL; no database writes are performed")
+    try:
+        report = run_preflight(mongo_url, database_name, database_url)
+    except Exception as exc:
+        # Avoid including exception strings that could contain database URLs.
+        raise SystemExit(f"Preflight could not complete ({type(exc).__name__}); verify connectivity and credentials") from None
+    print(json.dumps(report, indent=2, sort_keys=True))
+    raise SystemExit(0 if report["ready_for_migration_review"] else 2)

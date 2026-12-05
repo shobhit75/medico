@@ -1,0 +1,28 @@
+# MongoDB to PostgreSQL migration preflight
+
+The runtime application currently reads and writes MongoDB. The PostgreSQL schema under `backend/postgres/migrations` is a separately tested target; this script does not copy records and does not switch the runtime database.
+
+## Run a read-only preflight
+
+Provide the current MongoDB and PostgreSQL connection strings through environment variables in a secured shell or secret manager:
+
+```bash
+cd backend
+MONGO_URL="$MONGO_URL" DB_NAME="medicore" DATABASE_URL="$DATABASE_URL" python -m postgres.preflight
+```
+
+The command checks connectivity, the PostgreSQL target table/migration inventory, and projected MongoDB records for:
+- missing/duplicate patient identifiers and invalid demographics/statuses
+- assigned clinician and appointment references
+- lab, prescription, admission, wait-list, file and consent references
+- invoice currency, status and integer-minor-unit balance consistency
+
+The JSON report contains collection counts and aggregate issue codes only. It never emits patient names, MRNs, emails, record IDs or clinical content. Exit code 0 means the data appears ready for a human migration review; exit code 2 means review blockers were detected.
+
+## Important limitations
+
+- This is a preflight, not an ETL/import utility. `data_copied` is always false.
+- A clean report does not prove that all MongoDB-only fields have a reviewed PostgreSQL mapping.
+- Large installations should run this in a maintenance/read replica context and assess index/query load before execution.
+- Any actual migration needs a reviewed field mapping, snapshot/backup, deterministic ID reconciliation, transaction strategy, downtime or change-capture plan, row-count and checksum reconciliation, and a rollback plan.
+- Do not run an unreviewed cut-over against production data. The API runtime continues to use MongoDB after the preflight.
