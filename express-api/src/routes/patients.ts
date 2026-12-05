@@ -155,6 +155,41 @@ async function getPatient(
   return result.rows[0] ?? null;
 }
 
+async function auditPatientScopeDenial(
+  database: Pool,
+  member: AuthenticatedMember,
+  patientId: string,
+  attemptedAction: string,
+): Promise<void> {
+  if (!isDoctorScoped(member)) return;
+
+  // Do not disclose patient existence to the caller. The separate existence
+  // check only decides whether an access-denied audit record should be written.
+  const exists = await database.query<{ id: string }>(
+    "SELECT id::text AS id FROM patients WHERE id = $1::uuid",
+    [patientId],
+  );
+  if (!exists.rows[0]) return;
+
+  await database.query(
+    `
+      INSERT INTO audit_events
+        (actor_id, action, entity_type, entity_id, details, actor_name, actor_role)
+      VALUES
+        ($1::uuid, 'access_denied', 'patient', $2, $3::jsonb, $4, 'doctor')
+    `,
+    [
+      member.id,
+      patientId,
+      JSON.stringify({
+        reason: "patient_not_assigned_to_authenticated_clinician",
+        attempted_action: attemptedAction,
+      }),
+      member.displayName,
+    ],
+  );
+}
+
 export function createPatientsRouter(database: Pool): Router {
   const router = Router();
 
@@ -340,6 +375,7 @@ export function createPatientsRouter(database: Pool): Router {
     );
     const patient = result.rows[0];
     if (!patient) {
+      await auditPatientScopeDenial(database, member, idCheck.data, "read");
       response.status(404).json({ error: "patient_not_found" });
       return;
     }
@@ -457,6 +493,7 @@ export function createPatientsRouter(database: Pool): Router {
     });
 
     if (!patient) {
+      await auditPatientScopeDenial(database, member, idCheck.data, "update");
       response.status(404).json({ error: "patient_not_found" });
       return;
     }
@@ -543,6 +580,7 @@ export function createPatientsRouter(database: Pool): Router {
     });
 
     if (!patient) {
+      await auditPatientScopeDenial(database, member, idCheck.data, "status_change");
       response.status(404).json({ error: "patient_not_found" });
       return;
     }
@@ -613,6 +651,7 @@ export function createPatientsRouter(database: Pool): Router {
     });
 
     if (!event) {
+      await auditPatientScopeDenial(database, member, idCheck.data, "add_note");
       response.status(404).json({ error: "patient_not_found" });
       return;
     }
@@ -641,6 +680,7 @@ export function createPatientsRouter(database: Pool): Router {
       isDoctorScoped(member) ? [idCheck.data, member.id] : [idCheck.data],
     );
     if (!patient.rows[0]) {
+      await auditPatientScopeDenial(database, member, idCheck.data, "read_timeline");
       response.status(404).json({ error: "patient_not_found" });
       return;
     }
