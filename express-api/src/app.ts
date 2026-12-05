@@ -1,4 +1,6 @@
+import { readFileSync } from "node:fs";
 import { clerkMiddleware } from "@clerk/express";
+import swaggerUi from "swagger-ui-express";
 import cors from "cors";
 import express from "express";
 import helmet from "helmet";
@@ -9,6 +11,10 @@ import { requireMember } from "./auth/member.js";
 import { pool } from "./db/pool.js";
 import { createPatientsRouter } from "./routes/patients.js";
 import { createAppointmentsRouter } from "./routes/appointments.js";
+
+const openApiDocument = JSON.parse(
+  readFileSync(new URL("../openapi.json", import.meta.url), "utf8"),
+);
 
 export interface AppOptions {
   database?: Pool;
@@ -34,6 +40,11 @@ export function createApp(options: AppOptions = {}) {
   app.use(helmet());
   app.use(cors({ origin: allowedOrigins, credentials: true }));
   app.use(express.json({ limit: "1mb", strict: true }));
+
+  app.get("/openapi.json", (_request, response) => {
+    response.status(200).json(openApiDocument);
+  });
+  app.use("/docs", swaggerUi.serve, swaggerUi.setup(openApiDocument));
 
   app.get("/health/live", (_request, response) => {
     response.status(200).json({ status: "ok", service: "medicore-express-api" });
