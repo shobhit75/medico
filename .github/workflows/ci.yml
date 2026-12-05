@@ -25,7 +25,7 @@ jobs:
       - run: python -m pip install --upgrade pip
       - run: pip install -r requirements.txt
       - run: python -m compileall -q .
-      - run: python -c "import server; assert any(route.path == '/healthz' for route in server.app.routes); print('API route import smoke test passed')"
+      - run: python -c "import server; assert any(getattr(route, 'path', None) == '/healthz' for route in server.app.routes); print('API route import smoke test passed')"
       - run: pytest -n 0
 
   frontend:
