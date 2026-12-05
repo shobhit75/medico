@@ -647,6 +647,61 @@ export function createAppointmentsRouter(database: Pool): Router {
         return { conflict: true as const, appointment: null };
       }
 
+      let encounterId: string | null = null;
+      if (target === "in_consultation" || target === "completed") {
+        const encounterContext = await client.query<{
+          clinician_id: string | null;
+          starts_at: Date;
+        } & QueryResultRow>(
+          "SELECT clinician_id::text AS clinician_id, starts_at FROM appointments WHERE id = $1::uuid FOR UPDATE",
+          [idCheck.data],
+        );
+        const context = encounterContext.rows[0];
+        if (!context) return { conflict: true as const, appointment: null };
+        if (target === "in_consultation") {
+          if (!context.clinician_id) {
+            return { conflict: true as const, appointment: null };
+          }
+          const created = await client.query<{ id: string } & QueryResultRow>(
+            `
+              INSERT INTO encounters
+                (patient_id, appointment_id, clinician_id, started_at, clinical_summary)
+              VALUES
+                ($1::uuid, $2::uuid, $3::uuid, now(), '')
+              ON CONFLICT (appointment_id) DO NOTHING
+              RETURNING id::text AS id
+            `,
+            [existing.patient_id, idCheck.data, context.clinician_id],
+          );
+          if (created.rows[0]) {
+            encounterId = created.rows[0].id;
+          } else {
+            const already = await client.query<{ id: string } & QueryResultRow>(
+              "SELECT id::text AS id FROM encounters WHERE appointment_id = $1::uuid AND ended_at IS NULL",
+              [idCheck.data],
+            );
+            encounterId = already.rows[0]?.id ?? null;
+            if (!encounterId) {
+              return { conflict: true as const, appointment: null };
+            }
+          }
+        } else {
+          const closed = await client.query<{ id: string } & QueryResultRow>(
+            `
+              UPDATE encounters
+              SET ended_at = now()
+              WHERE appointment_id = $1::uuid AND ended_at IS NULL
+              RETURNING id::text AS id
+            `,
+            [idCheck.data],
+          );
+          if (!closed.rows[0]) {
+            return { conflict: true as const, appointment: null };
+          }
+          encounterId = closed.rows[0].id;
+        }
+      }
+
       await client.query(
         "UPDATE appointments SET status = $2 WHERE id = $1::uuid AND status = $3",
         [idCheck.data, target, existing.status],
@@ -677,7 +732,34 @@ export function createAppointmentsRouter(database: Pool): Router {
       await insertAudit(client, member, target, idCheck.data, {
         from_status: existing.status,
         to_status: target,
+        ...(encounterId ? { encounter_id: encounterId } : {}),
       });
+      if (target === "in_consultation" && encounterId) {
+        await insertTimelineEvent(
+          client,
+          member,
+          existing.patient_id,
+          "Consultation encounter started",
+          { appointment_id: idCheck.data, encounter_id: encounterId },
+        );
+        await insertAudit(client, member, "start", "encounter", encounterId, {
+          patient_id: existing.patient_id,
+          appointment_id: idCheck.data,
+        });
+      }
+      if (target === "completed" && encounterId) {
+        await insertTimelineEvent(
+          client,
+          member,
+          existing.patient_id,
+          "Consultation encounter completed",
+          { appointment_id: idCheck.data, encounter_id: encounterId },
+        );
+        await insertAudit(client, member, "complete", "encounter", encounterId, {
+          patient_id: existing.patient_id,
+          appointment_id: idCheck.data,
+        });
+      }
 
       return {
         conflict: false as const,
