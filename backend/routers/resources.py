@@ -137,7 +137,7 @@ async def upsert_doctor_availability(body: DoctorAvailabilityCreate, member: dic
     }
     doc = await db.doctor_availability.find_one_and_update(
         {"doctor_id": doctor_id, "weekday": body.weekday},
-        {"$set": values, "$setOnInsert": {"id": DoctorAvailability().id}},
+        {"$set": values, "$setOnInsert": {"id": str(uuid.uuid4())}},
         upsert=True, return_document=ReturnDocument.AFTER,
     )
     return DoctorAvailability(**doc)
