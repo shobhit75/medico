@@ -6,7 +6,7 @@ from datetime import datetime, timedelta, timezone
 import psycopg
 from postgres.preflight import _target_schema_report
 import pytest
-from psycopg.errors import CheckViolation, ExclusionViolation, ForeignKeyViolation
+from psycopg.errors import CheckViolation, ExclusionViolation, ForeignKeyViolation, UniqueViolation
 
 DATABASE_URL = os.getenv("DATABASE_URL")
 pytestmark = pytest.mark.skipif(not DATABASE_URL, reason="DATABASE_URL is not configured")
@@ -21,7 +21,7 @@ def test_migrations_install_constraints_and_triggers():
             ).fetchall()
         }
         assert "appointments_no_overlapping_active_periods" in constraints
-        required_tables = {"doctor_availability", "patient_events", "user_notifications", "departments", "wards", "beds", "encounters"}
+        required_tables = {"doctor_availability", "patient_events", "user_notifications", "departments", "wards", "beds", "encounters", "patient_account_links"}
         present_tables = {
             row[0] for row in conn.execute(
                 "SELECT table_name FROM information_schema.tables WHERE table_schema='public'"
@@ -299,3 +299,77 @@ def test_encounters_require_valid_patient_and_appointment_references():
                 conn.execute("DELETE FROM patients WHERE id=%s", (patient_id,))
                 conn.execute("DELETE FROM clinicians WHERE user_id=%s", (user_id,))
                 conn.execute("DELETE FROM app_users WHERE id=%s", (user_id,))
+
+def test_patient_portal_links_enforce_one_active_patient_and_user():
+    user_a, user_b = uuid.uuid4(), uuid.uuid4()
+    patient_a, patient_b = uuid.uuid4(), uuid.uuid4()
+    link_id = uuid.uuid4()
+    mrn_a, mrn_b = f"TEST-{uuid.uuid4().hex[:12]}", f"TEST-{uuid.uuid4().hex[:12]}"
+
+    with psycopg.connect(DATABASE_URL, autocommit=True) as conn:
+        try:
+            with conn.transaction():
+                conn.execute(
+                    "INSERT INTO app_users(id,external_subject,display_name,email) VALUES(%s,%s,%s,%s)",
+                    (user_a, f"portal-ci-{user_a}", "CI Portal User A", "portal-a@example.invalid"),
+                )
+                conn.execute(
+                    "INSERT INTO app_users(id,external_subject,display_name,email) VALUES(%s,%s,%s,%s)",
+                    (user_b, f"portal-ci-{user_b}", "CI Portal User B", "portal-b@example.invalid"),
+                )
+                assert conn.execute(
+                    "SELECT count(*) FROM roles WHERE code='patient'"
+                ).fetchone()[0] == 1
+
+                conn.execute(
+                    "INSERT INTO patients(id,mrn,full_name,date_of_birth,sex,created_by) VALUES(%s,%s,%s,%s,%s,%s)",
+                    (patient_a, mrn_a, "CI Portal Patient A", "1990-01-01", "unknown", user_a),
+                )
+                conn.execute(
+                    "INSERT INTO patients(id,mrn,full_name,date_of_birth,sex,created_by) VALUES(%s,%s,%s,%s,%s,%s)",
+                    (patient_b, mrn_b, "CI Portal Patient B", "1991-01-01", "unknown", user_b),
+                )
+                conn.execute(
+                    "INSERT INTO patient_account_links(id,patient_id,user_id) VALUES(%s,%s,%s)",
+                    (link_id, patient_a, user_a),
+                )
+
+                with pytest.raises(UniqueViolation):
+                    with conn.transaction():
+                        conn.execute(
+                            "INSERT INTO patient_account_links(patient_id,user_id) VALUES(%s,%s)",
+                            (patient_a, user_b),
+                        )
+                with pytest.raises(UniqueViolation):
+                    with conn.transaction():
+                        conn.execute(
+                            "INSERT INTO patient_account_links(patient_id,user_id) VALUES(%s,%s)",
+                            (patient_b, user_a),
+                        )
+
+                conn.execute(
+                    "UPDATE patient_account_links SET revoked_at=now() WHERE id=%s",
+                    (link_id,),
+                )
+                conn.execute(
+                    "INSERT INTO patient_account_links(patient_id,user_id) VALUES(%s,%s)",
+                    (patient_a, user_b),
+                )
+                conn.execute(
+                    "INSERT INTO patient_account_links(patient_id,user_id) VALUES(%s,%s)",
+                    (patient_b, user_a),
+                )
+                active_links = conn.execute(
+                    "SELECT count(*) FROM patient_account_links WHERE revoked_at IS NULL"
+                ).fetchone()[0]
+                assert active_links == 2
+        finally:
+            with conn.transaction():
+                conn.execute(
+                    "DELETE FROM patient_account_links WHERE patient_id IN (%s,%s)",
+                    (patient_a, patient_b),
+                )
+                conn.execute("DELETE FROM patients WHERE id IN (%s,%s)", (patient_a, patient_b))
+                conn.execute("DELETE FROM user_roles WHERE user_id IN (%s,%s)", (user_a, user_b))
+                conn.execute("DELETE FROM app_users WHERE id IN (%s,%s)", (user_a, user_b))
+
