@@ -806,7 +806,11 @@ export function createClinicalRouter(database: Pool): Router {
             member.displayName,
           ],
         );
-        rows.push(inserted.rows[0]);
+        const savedObservation = inserted.rows[0];
+        if (!savedObservation) {
+          throw new Error("Lab observation insert returned no row");
+        }
+        rows.push(savedObservation);
       }
 
       if (parsed.data.complete) {
