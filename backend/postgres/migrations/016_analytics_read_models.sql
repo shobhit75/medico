@@ -32,12 +32,27 @@ SELECT
 FROM appointments
 GROUP BY (starts_at AT TIME ZONE 'Asia/Kolkata')::date;
 
-CREATE OR REPLACE VIEW analytics_lab_turnaround AS
-SELECT
-  created_at::date AS created_date,
-  extract(epoch FROM (completed_at-created_at))/3600 AS turnaround_hours
-FROM lab_orders
-WHERE status='completed' AND completed_at IS NOT NULL;
+CREATE OR REPLACE FUNCTION analytics_lab_turnaround(p_start_date DATE, p_end_date DATE)
+RETURNS TABLE(completed_orders INTEGER, median_hours NUMERIC, p90_hours NUMERIC)
+LANGUAGE SQL
+STABLE
+SECURITY DEFINER
+SET search_path = pg_catalog, public
+AS $
+  SELECT
+    count(*)::int,
+    round((percentile_cont(0.5) WITHIN GROUP (
+      ORDER BY extract(epoch FROM (completed_at-created_at))/3600
+    ))::numeric, 2),
+    round((percentile_cont(0.9) WITHIN GROUP (
+      ORDER BY extract(epoch FROM (completed_at-created_at))/3600
+    ))::numeric, 2)
+  FROM public.lab_orders
+  WHERE status='completed'
+    AND completed_at IS NOT NULL
+    AND (created_at AT TIME ZONE 'Asia/Kolkata')::date >= p_start_date
+    AND (created_at AT TIME ZONE 'Asia/Kolkata')::date <= p_end_date
+$;
 
 CREATE OR REPLACE VIEW analytics_population_summary AS
 SELECT
@@ -70,7 +85,9 @@ AS $$
 $$;
 
 REVOKE ALL ON FUNCTION analytics_resolve_member(VARCHAR) FROM PUBLIC;
+REVOKE ALL ON FUNCTION analytics_lab_turnaround(DATE, DATE) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION analytics_resolve_member(VARCHAR) TO medicore_analytics_reader;
 GRANT SELECT ON analytics_operations_summary, analytics_appointment_daily,
-  analytics_lab_turnaround, analytics_population_summary
+  analytics_population_summary TO medicore_analytics_reader;
+GRANT EXECUTE ON FUNCTION analytics_lab_turnaround(DATE, DATE)
   TO medicore_analytics_reader;
