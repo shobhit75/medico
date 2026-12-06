@@ -35,6 +35,9 @@ def test_role_provisioner_is_idempotent_and_keeps_analytics_aggregate_only():
             "GRANT SELECT ON TABLE patients TO medicore_role_test_analytics"
         )
         connection.execute(
+            "GRANT SELECT ON TABLE patients TO medicore_analytics_reader"
+        )
+        connection.execute(
             "GRANT CREATE ON SCHEMA public TO medicore_role_test_app, medicore_role_test_analytics"
         )
 
