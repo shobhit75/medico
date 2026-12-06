@@ -416,6 +416,11 @@ def test_one_appointment_cannot_fulfil_multiple_waitlist_entries():
                     "DELETE FROM appointment_waitlist WHERE id IN (%s,%s)",
                     (waitlist_a, waitlist_b),
                 )
+                # The appointment insert trigger writes an initial status-history row.
+                conn.execute(
+                    "DELETE FROM appointment_status_history WHERE appointment_id=%s",
+                    (appointment_id,),
+                )
                 conn.execute("DELETE FROM appointments WHERE id=%s", (appointment_id,))
                 conn.execute("DELETE FROM patients WHERE id=%s", (patient_id,))
 
