@@ -7,17 +7,20 @@ from typing import Any
 import psycopg
 from psycopg.rows import dict_row
 
+from app.database import connect_database
+
 
 class AnalyticsRepository:
     """Read-only aggregate queries over approved PostgreSQL views."""
 
     def __init__(self, database_url: str | None = None):
         self.database_url = database_url or os.getenv("DATABASE_URL", "")
-        if not self.database_url:
-            raise RuntimeError("DATABASE_URL is required")
+        has_discrete_settings = all(os.getenv(key) for key in ("PGHOST", "PGDATABASE", "PGUSER", "PGPASSWORD"))
+        if not self.database_url and not has_discrete_settings:
+            raise RuntimeError("Set DATABASE_URL or PGHOST, PGDATABASE, PGUSER and PGPASSWORD")
 
     def _query(self, sql: str, params: tuple[Any, ...] = ()) -> list[dict[str, Any]]:
-        with psycopg.connect(self.database_url, row_factory=dict_row) as connection:
+        with connect_database(self.database_url, row_factory=dict_row) as connection:
             with connection.cursor() as cursor:
                 cursor.execute(sql, params)
                 return list(cursor.fetchall())
