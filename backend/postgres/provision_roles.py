@@ -115,6 +115,34 @@ def provision_roles(
             _clear_role_memberships(connection, roles.app_user)
             _clear_role_memberships(connection, roles.analytics_user)
 
+            # Normalize existing direct grants before applying the intended role surface.
+            for login in (roles.app_user, roles.analytics_user):
+                connection.execute(
+                    sql.SQL("REVOKE ALL PRIVILEGES ON ALL TABLES IN SCHEMA public FROM {}").format(
+                        sql.Identifier(login)
+                    )
+                )
+                connection.execute(
+                    sql.SQL("REVOKE ALL PRIVILEGES ON ALL SEQUENCES IN SCHEMA public FROM {}").format(
+                        sql.Identifier(login)
+                    )
+                )
+                connection.execute(
+                    sql.SQL("REVOKE ALL PRIVILEGES ON ALL FUNCTIONS IN SCHEMA public FROM {}").format(
+                        sql.Identifier(login)
+                    )
+                )
+                connection.execute(
+                    sql.SQL("REVOKE CREATE ON SCHEMA public FROM {}").format(
+                        sql.Identifier(login)
+                    )
+                )
+                connection.execute(
+                    sql.SQL("REVOKE CREATE, TEMPORARY ON DATABASE {} FROM {}").format(
+                        sql.Identifier(database_name), sql.Identifier(login)
+                    )
+                )
+
             connection.execute(
                 sql.SQL("GRANT CONNECT ON DATABASE {} TO {}").format(
                     sql.Identifier(database_name), sql.Identifier(roles.app_user)
@@ -144,8 +172,20 @@ def provision_roles(
             connection.execute(
                 sql.SQL(
                     "ALTER DEFAULT PRIVILEGES FOR ROLE {} IN SCHEMA public "
+                    "REVOKE ALL ON TABLES FROM {}"
+                ).format(sql.Identifier(owner), sql.Identifier(roles.app_user))
+            )
+            connection.execute(
+                sql.SQL(
+                    "ALTER DEFAULT PRIVILEGES FOR ROLE {} IN SCHEMA public "
                     "GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO {}"
                 ).format(sql.Identifier(owner), sql.Identifier(roles.app_user))
+            )
+            connection.execute(
+                sql.SQL(
+                    "ALTER DEFAULT PRIVILEGES FOR ROLE {} IN SCHEMA public "
+                    "REVOKE ALL ON TABLES FROM {}"
+                ).format(sql.Identifier(owner), sql.Identifier(roles.analytics_user))
             )
             connection.execute(
                 sql.SQL(
