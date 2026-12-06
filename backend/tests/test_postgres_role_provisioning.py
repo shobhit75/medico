@@ -18,6 +18,16 @@ ROLE_SETTINGS = RoleSettings(
 
 
 def test_role_provisioner_is_idempotent_and_keeps_analytics_aggregate_only():
+    with psycopg.connect(DATABASE_URL) as connection:
+        exists = connection.execute(
+            "SELECT 1 FROM pg_roles WHERE rolname = 'medicore_role_test_extra_group'"
+        ).fetchone()
+        if not exists:
+            connection.execute("CREATE ROLE medicore_role_test_extra_group NOLOGIN")
+        connection.execute(
+            "GRANT medicore_role_test_extra_group TO medicore_role_test_app, medicore_role_test_analytics"
+        )
+
     provision_roles(DATABASE_URL, ROLE_SETTINGS)
     provision_roles(DATABASE_URL, ROLE_SETTINGS)
 
@@ -47,6 +57,14 @@ def test_role_provisioner_is_idempotent_and_keeps_analytics_aggregate_only():
         ).fetchone()
 
         assert privileges == (True, True, True, False, False, True, False, True)
+        inherited_extra_group = connection.execute(
+            """
+            SELECT pg_has_role(%s, 'medicore_role_test_extra_group', 'member')
+                OR pg_has_role(%s, 'medicore_role_test_extra_group', 'member')
+            """,
+            (ROLE_SETTINGS.app_user, ROLE_SETTINGS.analytics_user),
+        ).fetchone()[0]
+        assert inherited_extra_group is False
 
         flags = connection.execute(
             """
