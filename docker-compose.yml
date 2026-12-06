@@ -62,7 +62,6 @@ services:
       INTEGRATION_MODE: ${INTEGRATION_MODE:-sandbox}
     depends_on:
       mongo: {condition: service_healthy}
-      postgres: {condition: service_healthy}
     healthcheck:
       test: ["CMD","python","-c","import urllib.request; urllib.request.urlopen('http://127.0.0.1:8001/healthz',timeout=3)"]
       interval: 20s
