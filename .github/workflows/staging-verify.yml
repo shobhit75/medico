@@ -21,6 +21,7 @@ jobs:
           STAGING_URL: ${{ inputs.staging_url }}
         run: |
           python - <<'PY'
+          import json
           import os
           import urllib.error
           import urllib.parse
@@ -30,14 +31,40 @@ jobs:
           parsed = urllib.parse.urlparse(base)
           if parsed.scheme != "https" or not parsed.netloc or parsed.username or parsed.password:
               raise SystemExit("STAGING_URL must be an HTTPS URL without embedded credentials")
-          for path in ("/healthz", "/api/health/ready"):
-              request = urllib.request.Request(base + path, headers={"User-Agent": "MediCore-staging-verifier"})
+
+          def get(path):
+              request = urllib.request.Request(
+                  base + path,
+                  headers={"User-Agent": "MediCore-staging-verifier"},
+              )
               try:
                   with urllib.request.urlopen(request, timeout=15) as response:
                       body = response.read(4096).decode("utf-8", "replace")
                       if response.status != 200:
                           raise SystemExit(f"{path} returned HTTP {response.status}")
-                      print(f"{path}: HTTP {response.status} {body[:500]}")
+                      return response.headers.get("Content-Type", ""), body
               except (urllib.error.URLError, TimeoutError) as exc:
                   raise SystemExit(f"{path} failed: {exc}") from exc
+
+          content_type, html = get("/")
+          if "text/html" not in content_type or 'id="root"' not in html:
+              raise SystemExit("Frontend root did not return the built MediCore HTML shell")
+          print("frontend root: HTTPS/HTML shell verified")
+
+          for path in ("/api/health/live", "/api/health/ready"):
+              _, body = get(path)
+              try:
+                  payload = json.loads(body)
+              except json.JSONDecodeError as exc:
+                  raise SystemExit(f"{path} did not return JSON") from exc
+              if payload.get("status") not in {"ok", "ready"}:
+                  raise SystemExit(f"{path} returned an unhealthy status")
+              print(f"{path}: {payload.get('status')}")
+
+          _, body = get("/api/clerk/config")
+          config = json.loads(body)
+          key = config.get("publishable_key", "")
+          if not config.get("enabled") or not key.startswith("pk_test_"):
+              raise SystemExit("Staging must have Clerk enabled with a test-mode publishable key")
+          print("Clerk staging configuration: enabled with test-mode key (value not displayed)")
           PY
