@@ -291,7 +291,7 @@ For a fresh local Compose volume, copy `.env.example` to `.env`, change all loca
 
 ```powershell
 docker compose up -d --build --wait
-docker compose run --rm db-migrate
+docker compose run --build --rm db-migrate
 ```
 
 The one-shot `db-migrate` maintenance container runs the checksum migration runner and role provisioner. The migration-owner URL and passwords are available only to this short-lived container, not the long-running FastAPI app, Express API or analytics service. It creates separate non-superuser Express and analytics logins; analytics receives only the aggregate-reader role and a read-only transaction default. Docker entrypoint scripts run only when PostgreSQL initializes an empty data directory; the provisioner also supports an existing local/managed database.
