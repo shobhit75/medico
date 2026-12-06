@@ -26,3 +26,20 @@ services:
     environment:
       MONGO_URL: ${MONGO_URL:?Set authenticated MONGO_URL}
       DB_NAME: ${DB_NAME:-medicore}
+
+  caddy:
+    image: caddy:2.11.9-alpine
+    restart: unless-stopped
+    ports:
+      - "443:443/tcp"
+    volumes:
+      - ./deploy/caddy/Caddyfile:/etc/caddy/Caddyfile:ro
+      - medicore-caddy-data:/data
+      - medicore-caddy-config:/config
+    depends_on:
+      backend:
+        condition: service_healthy
+
+volumes:
+  medicore-caddy-data:
+  medicore-caddy-config:
