@@ -234,7 +234,7 @@ Operational analytics distinguishes `total_slots`, `slots_used`, and `remaining_
 CI runs npm audit, pip-audit, a high-confidence/high-severity Bandit scan, backend and frontend checks, PostgreSQL migrations/integration tests, Docker Compose validation and image builds. GitHub repository rulesets are not enabled by source files; follow [docs/GITHUB_PROTECTION.md](docs/GITHUB_PROTECTION.md) and configure them in repository settings. A staging verification workflow is manually dispatched against an already-deployed HTTPS staging URL; it does not provision a cloud host or deploy the application.
 
 
-CI starts the full Docker Compose stack (MongoDB, PostgreSQL, FastAPI and Nginx frontend), waits for all service health checks, applies the PostgreSQL migration runner twice, and checks the proxied liveness/readiness routes. This validates the local multi-container topology; it does not validate a production host, TLS ingress, external secret manager or backup system.
+CI starts the six-service Docker Compose stack (MongoDB, PostgreSQL, FastAPI, Express, analytics and Nginx frontend), waits for health checks, applies PostgreSQL migrations and role provisioning twice, checks that the Express login cannot rewrite audit events and that analytics cannot query patient tables, and verifies the proxied liveness/readiness routes. This validates the local container topology; it does not validate a production host, TLS ingress, external secret manager or managed backup service.
 
 CI also performs a PostgreSQL custom-format dump and restores it into a fresh temporary database, then verifies the migration ledger survived the restore. This is a schema-level recovery test, not a production backup certification.
 
@@ -292,8 +292,14 @@ For a fresh local Compose volume, copy `.env.example` to `.env`, change all loca
 ```powershell
 docker compose up -d --build --wait
 docker compose exec backend python -m postgres.migrate
+docker compose exec backend python -m postgres.provision_roles
 ```
 
-Docker entrypoint initialization scripts run only when PostgreSQL initializes an empty data directory. Existing volumes need an administrator-reviewed provisioning step for the new analytics login and role membership before the analytics service can authenticate. Never solve this by granting the analytics login broad table access or by reusing the database owner credentials.
+The role-provisioning command is repeatable and must run with the PostgreSQL migration-owner/admin connection. It creates separate non-superuser Express and analytics logins; the analytics login receives only the aggregate-reader role and a read-only transaction default. Keep the migration-owner URL and password out of the Express and analytics services. Docker entrypoint scripts run only when PostgreSQL initializes an empty data directory; the provisioner also supports an existing local/managed database after migrations are applied.
 
 The branch is not a production cut-over: the Vite frontend still proxies application requests to FastAPI/MongoDB, no MongoDB records have been copied, and external Clerk/FHIR/messaging, HTTPS deployment, incident drills and full cross-service E2E acceptance remain outstanding.
+
+
+## Staging hosting preparation
+
+The intended synthetic-data hosting topology, private service wiring, environment-variable inventory, deploy order, backup controls and rollback procedure are documented in [docs/HOSTING_STAGING_RUNBOOK.md](docs/HOSTING_STAGING_RUNBOOK.md). The frontend Nginx upstream is configured with `BACKEND_UPSTREAM`; APIs and databases remain private. The current live frontend continues to use FastAPI/MongoDB until a separately reviewed PostgreSQL cut-over.
