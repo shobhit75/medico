@@ -1,0 +1,80 @@
+"""Least-privilege provisioning checks against the disposable CI PostgreSQL DB."""
+import os
+
+import psycopg
+import pytest
+
+from postgres.provision_roles import RoleSettings, provision_roles
+
+DATABASE_URL = os.getenv("DATABASE_URL")
+pytestmark = pytest.mark.skipif(not DATABASE_URL, reason="DATABASE_URL is not configured")
+
+ROLE_SETTINGS = RoleSettings(
+    app_user="medicore_role_test_app",
+    app_password="synthetic-app-password-for-ci-only",
+    analytics_user="medicore_role_test_analytics",
+    analytics_password="synthetic-analytics-password-for-ci-only",
+)
+
+
+def test_role_provisioner_is_idempotent_and_keeps_analytics_aggregate_only():
+    provision_roles(DATABASE_URL, ROLE_SETTINGS)
+    provision_roles(DATABASE_URL, ROLE_SETTINGS)
+
+    with psycopg.connect(DATABASE_URL) as connection:
+        privileges = connection.execute(
+            """
+            SELECT
+              has_table_privilege(%s, 'public.patients', 'SELECT'),
+              has_table_privilege(%s, 'public.patients', 'INSERT'),
+              has_table_privilege(%s, 'public.audit_events', 'INSERT'),
+              has_table_privilege(%s, 'public.audit_events', 'UPDATE'),
+              has_table_privilege(%s, 'public.audit_events', 'DELETE'),
+              has_table_privilege(%s, 'public.analytics_operations_summary', 'SELECT'),
+              has_table_privilege(%s, 'public.patients', 'SELECT'),
+              pg_has_role(%s, 'medicore_analytics_reader', 'member')
+            """,
+            (
+                ROLE_SETTINGS.app_user,
+                ROLE_SETTINGS.app_user,
+                ROLE_SETTINGS.app_user,
+                ROLE_SETTINGS.app_user,
+                ROLE_SETTINGS.app_user,
+                ROLE_SETTINGS.analytics_user,
+                ROLE_SETTINGS.analytics_user,
+                ROLE_SETTINGS.analytics_user,
+            ),
+        ).fetchone()
+
+        assert privileges == (True, True, True, False, False, True, False, True)
+
+        flags = connection.execute(
+            """
+            SELECT rolsuper, rolcreatedb, rolcreaterole, rolreplication, rolbypassrls
+            FROM pg_roles
+            WHERE rolname IN (%s, %s)
+            ORDER BY rolname
+            """,
+            (ROLE_SETTINGS.analytics_user, ROLE_SETTINGS.app_user),
+        ).fetchall()
+        assert flags == [(False, False, False, False, False)] * 2
+
+        read_only_default = connection.execute(
+            """
+            SELECT EXISTS (
+              SELECT 1
+              FROM pg_db_role_setting s
+              JOIN pg_roles r ON r.oid = s.setrole
+              WHERE r.rolname = %s
+                AND 'default_transaction_read_only=on' = ANY(s.setconfig)
+            )
+            """,
+            (ROLE_SETTINGS.analytics_user,),
+        ).fetchone()[0]
+        assert read_only_default is True
+
+        resolver_access = connection.execute(
+            "SELECT has_function_privilege(%s, 'public.analytics_resolve_member(character varying)', 'EXECUTE')",
+            (ROLE_SETTINGS.analytics_user,),
+        ).fetchone()[0]
+        assert resolver_access is True
