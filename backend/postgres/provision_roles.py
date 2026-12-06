@@ -164,6 +164,12 @@ def provision_roles(
                     sql.Identifier(roles.app_user)
                 )
             )
+            # Runtime application credentials must not inspect or rewrite the migration ledger.
+            connection.execute(
+                sql.SQL("REVOKE ALL PRIVILEGES ON TABLE schema_migrations FROM {}").format(
+                    sql.Identifier(roles.app_user)
+                )
+            )
             # Application code may append audit events, but must not rewrite or erase them.
             connection.execute(
                 sql.SQL("REVOKE UPDATE, DELETE, TRUNCATE ON TABLE audit_events FROM {}").format(
