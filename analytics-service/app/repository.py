@@ -47,9 +47,14 @@ class AnalyticsRepository:
     def lab_turnaround(self, start_date: date, end_date: date) -> dict[str, Any]:
         rows = self._query(
             """
-            SELECT completed_orders, median_hours, p90_hours
+            SELECT
+              count(*)::int AS completed_orders,
+              round(percentile_cont(0.5) WITHIN GROUP (ORDER BY turnaround_hours)::numeric, 2) AS median_hours,
+              round(percentile_cont(0.9) WITHIN GROUP (ORDER BY turnaround_hours)::numeric, 2) AS p90_hours
             FROM analytics_lab_turnaround
-            """
+            WHERE created_date >= %s AND created_date <= %s
+            """,
+            (start_date, end_date),
         )
         return rows[0]
 
