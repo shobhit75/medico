@@ -279,3 +279,21 @@ Appointment booking uses an atomic per-clinician/local-day MongoDB reservation d
 The scheduling reservation design and its crash-recovery grace period are documented in [docs/SCHEDULING_CONCURRENCY.md](docs/SCHEDULING_CONCURRENCY.md).
 
 A streaming MongoDB logical archive tool is available at [backend/scripts/mongo_archive.py](backend/scripts/mongo_archive.py); its CI backup/restore probe uses synthetic data only. Format and production limitations are documented in [docs/MONGODB_LOGICAL_BACKUP.md](docs/MONGODB_LOGICAL_BACKUP.md).
+
+
+## Parallel Express API and bounded analytics services
+
+The assessment branch `work/medicore-postgres-integration` adds an Express/PostgreSQL business API and a separate FastAPI analytics service without switching the live frontend away from the existing FastAPI/MongoDB runtime. This is an intentional strangler migration: the old route remains operational until parity, authorization, regression and cut-over checks are complete.
+
+The Express service is private inside Docker Compose and documents its endpoints in `express-api/README.md` and Swagger UI. The analytics service is documented in `analytics-service/README.md`; its database login can execute a narrow identity resolver and read only approved aggregate views, not the underlying patient or clinical tables. Migration `016_analytics_read_models.sql` installs those read models. Compose creates separate PostgreSQL logins for the Express application and analytics service on a new database volume.
+
+For a fresh local Compose volume, copy `.env.example` to `.env`, change all local-only passwords, and run:
+
+```powershell
+docker compose up -d --build --wait
+docker compose exec backend python -m postgres.migrate
+```
+
+Docker entrypoint initialization scripts run only when PostgreSQL initializes an empty data directory. Existing volumes need an administrator-reviewed provisioning step for the new analytics login and role membership before the analytics service can authenticate. Never solve this by granting the analytics login broad table access or by reusing the database owner credentials.
+
+The branch is not a production cut-over: the Vite frontend still proxies application requests to FastAPI/MongoDB, no MongoDB records have been copied, and external Clerk/FHIR/messaging, HTTPS deployment, incident drills and full cross-service E2E acceptance remain outstanding.
