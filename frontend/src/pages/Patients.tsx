@@ -1,8 +1,9 @@
 import { useEffect, useState } from "react";
 import { Link, useSearchParams } from "react-router-dom";
 import { useQuery } from "@tanstack/react-query";
-import { AlertTriangle, Plus } from "lucide-react";
-import { apiGet } from "@/lib/api";
+import { AlertTriangle, Download, Plus } from "lucide-react";
+import { apiDownload, apiGet } from "@/lib/api";
+import { toast } from "sonner";
 import type { Patient, PatientStatus } from "@/lib/types";
 import { PATIENT_STATUS_LABEL, patientStatusBadge } from "@/lib/status";
 import { ageFrom, fmtDate } from "@/lib/format";
@@ -53,9 +54,31 @@ export default function Patients() {
           <h1 className="text-2xl font-semibold">Patients</h1>
           <p className="text-sm text-muted-foreground">Search, filter and open patient records.</p>
         </div>
-        <Button size="sm" onClick={() => setNewPatient(true)} data-testid="patients-new-patient-btn">
-          <Plus className="h-4 w-4" /> New patient
-        </Button>
+        <div className="flex flex-wrap gap-2">
+          <Button
+            size="sm"
+            variant="outline"
+            data-testid="patients-export-excel-btn"
+            onClick={() => {
+              const exportParams = new URLSearchParams();
+              if (debouncedQ.trim()) exportParams.set("q", debouncedQ.trim());
+              if (status !== "all") exportParams.set("status", status);
+              if (urgentOnly) exportParams.set("urgent", "true");
+              const exportQuery = exportParams.toString();
+              apiDownload(
+                `/patients/export.xlsx${exportQuery ? `?${exportQuery}` : ""}`,
+                "medicore-patients.xlsx",
+              )
+                .then(() => toast.success("Patient Excel download started"))
+                .catch((err) => toast.error(err instanceof Error ? err.message : "Excel export failed"));
+            }}
+          >
+            <Download className="h-4 w-4" /> Export Excel
+          </Button>
+          <Button size="sm" onClick={() => setNewPatient(true)} data-testid="patients-new-patient-btn">
+            <Plus className="h-4 w-4" /> New patient
+          </Button>
+        </div>
       </div>
 
       <div className="flex flex-wrap items-center gap-2">
