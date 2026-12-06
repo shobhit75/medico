@@ -12,6 +12,14 @@ if [[ ! -f "$ENV_FILE" ]]; then
   exit 2
 fi
 
+# Load the protected deployment file only for this backup process. The MongoDB
+# root credential is passed to a one-shot archive command, never to the API.
+set -a
+# shellcheck disable=SC1090
+source "$ENV_FILE"
+set +a
+MONGO_ROOT_URL="mongodb://${MONGO_ROOT_USER}:${MONGO_ROOT_PASSWORD}@mongo:27017/?authSource=admin"
+
 mkdir -p "$BACKUP_DIR"
 chmod 700 "$BACKUP_DIR"
 
@@ -24,7 +32,7 @@ MONGO_CONTAINER_FILE="/tmp/medicore-mongo-$STAMP.jsonl.gz"
 MONGO_FILE="$BACKUP_DIR/medicore-mongo-$STAMP.jsonl.gz"
 
 compose exec -T postgres sh -c 'PGPASSWORD="$POSTGRES_PASSWORD" pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB" --format=custom' > "$POSTGRES_FILE"
-compose exec -T backend python scripts/mongo_archive.py dump --database "$(grep '^DB_NAME=' "$ENV_FILE" | tail -1 | cut -d= -f2-)" --output "$MONGO_CONTAINER_FILE"
+compose exec -T -e MONGO_URL="$MONGO_ROOT_URL" backend python scripts/mongo_archive.py dump --database "$DB_NAME" --output "$MONGO_CONTAINER_FILE"
 compose cp "backend:$MONGO_CONTAINER_FILE" "$MONGO_FILE"
 compose exec -T backend rm -f "$MONGO_CONTAINER_FILE"
 
