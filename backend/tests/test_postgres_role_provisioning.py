@@ -53,11 +53,15 @@ def test_role_provisioner_is_idempotent_and_keeps_analytics_aggregate_only():
               has_table_privilege(%s, 'public.audit_events', 'INSERT'),
               has_table_privilege(%s, 'public.audit_events', 'UPDATE'),
               has_table_privilege(%s, 'public.audit_events', 'DELETE'),
+              has_table_privilege(%s, 'public.schema_migrations', 'SELECT'),
+              has_table_privilege(%s, 'public.schema_migrations', 'UPDATE'),
               has_table_privilege(%s, 'public.analytics_operations_summary', 'SELECT'),
               has_table_privilege(%s, 'public.patients', 'SELECT'),
               pg_has_role(%s, 'medicore_analytics_reader', 'member')
             """,
             (
+                ROLE_SETTINGS.app_user,
+                ROLE_SETTINGS.app_user,
                 ROLE_SETTINGS.app_user,
                 ROLE_SETTINGS.app_user,
                 ROLE_SETTINGS.app_user,
@@ -69,7 +73,7 @@ def test_role_provisioner_is_idempotent_and_keeps_analytics_aggregate_only():
             ),
         ).fetchone()
 
-        assert privileges == (True, True, True, False, False, True, False, True)
+        assert privileges == (True, True, True, False, False, False, False, True, False, True)
         inherited_extra_group = connection.execute(
             """
             SELECT pg_has_role(%s, 'medicore_role_test_extra_group', 'member')
