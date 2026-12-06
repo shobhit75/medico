@@ -68,6 +68,30 @@ def _ensure_role(
     connection.execute(statement)
 
 
+def _clear_role_memberships(
+    connection: psycopg.Connection,
+    member_name: str,
+) -> None:
+    """Remove inherited grants so a login cannot keep unexpected group privileges."""
+    groups = connection.execute(
+        """
+        SELECT parent.rolname
+        FROM pg_auth_members AS membership
+        JOIN pg_roles AS parent ON parent.oid = membership.roleid
+        JOIN pg_roles AS member ON member.oid = membership.member
+        WHERE member.rolname = %s
+        """,
+        (member_name,),
+    ).fetchall()
+    for (group_name,) in groups:
+        connection.execute(
+            sql.SQL("REVOKE {} FROM {}").format(
+                sql.Identifier(group_name),
+                sql.Identifier(member_name),
+            )
+        )
+
+
 def provision_roles(
     database_url: str | None = None,
     settings: RoleSettings | None = None,
@@ -88,6 +112,8 @@ def provision_roles(
             _ensure_role(connection, "medicore_analytics_reader")
             _ensure_role(connection, roles.app_user, roles.app_password)
             _ensure_role(connection, roles.analytics_user, roles.analytics_password)
+            _clear_role_memberships(connection, roles.app_user)
+            _clear_role_memberships(connection, roles.analytics_user)
 
             connection.execute(
                 sql.SQL("GRANT CONNECT ON DATABASE {} TO {}").format(
