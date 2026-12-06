@@ -194,10 +194,9 @@ jobs:
           dc run --build --rm db-migrate
           dc run --build --rm db-migrate
           dc up -d --build --wait --wait-timeout 240 express-api analytics-service
-      - name: Apply relational migrations twice and verify API through frontend proxy
+      - name: Verify API, least-privilege roles and backups through the OCI overlay
         run: |
-          docker compose run --build --rm db-migrate
-          docker compose run --build --rm db-migrate
+          dc() { docker compose --env-file .env.oracle -f docker-compose.yml -f docker-compose.oracle.yml "$@"; }
           dc exec -T express-api node -e "fetch('http://127.0.0.1:8002/health/ready').then(async r=>{if(!r.ok)throw new Error('Express readiness failed: '+r.status);console.log(await r.text())}).catch(e=>{console.error(e);process.exit(1)})"
           test "$(dc exec -T postgres psql -U medicore -d medicore_relational -Atc "SELECT rolsuper FROM pg_roles WHERE rolname='medicore_app'")" = "f"
           test "$(dc exec -T postgres psql -U medicore -d medicore_relational -Atc "SELECT has_table_privilege('medicore_app','public.patients','SELECT') AND has_table_privilege('medicore_app','public.patients','INSERT')")" = "t"
@@ -219,7 +218,9 @@ jobs:
           dc exec -T backend python -c 'import os; from pymongo import MongoClient; c=MongoClient(os.environ["MONGO_URL"]); c.drop_database("medicore_restore_check"); c["medicore"].ci_backup_probe.drop()'
       - name: Stop Compose stack
         if: always()
-        run: dc down --volumes --remove-orphans
+        run: |
+          dc() { docker compose --env-file .env.oracle -f docker-compose.yml -f docker-compose.oracle.yml "$@"; }
+          dc down --volumes --remove-orphans
 
   e2e-smoke:
     needs: frontend
