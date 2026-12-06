@@ -68,11 +68,11 @@ jobs:
           cache: pip
           cache-dependency-path: analytics-service/requirements.txt
       - run: python -m pip install --upgrade pip
-      - run: pip install -r requirements.txt
+      - run: pip install -r requirements-dev.txt
       - name: Audit analytics dependencies
         run: |
           python -m pip install pip-audit
-          pip-audit -r requirements.txt
+          pip-audit -r requirements-dev.txt
       - name: Compile analytics service
         run: python -m compileall -q app
       - name: Run analytics API tests
