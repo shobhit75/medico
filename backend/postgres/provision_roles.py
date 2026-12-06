@@ -1,0 +1,149 @@
+"""Provision least-privilege application logins on an existing PostgreSQL database.
+
+Run after the schema migrations. DATABASE_URL must belong to a database
+administrator/migration owner that can create roles and grant privileges.
+Secrets are supplied through environment variables and are never printed.
+"""
+from __future__ import annotations
+
+import os
+from typing import NamedTuple
+
+import psycopg
+from psycopg import sql
+
+
+class RoleSettings(NamedTuple):
+    app_user: str
+    app_password: str
+    analytics_user: str
+    analytics_password: str
+
+
+def _settings(environ: dict[str, str] | None = None) -> RoleSettings:
+    env = os.environ if environ is None else environ
+    values = RoleSettings(
+        app_user=env.get("POSTGRES_APP_USER", "").strip(),
+        app_password=env.get("POSTGRES_APP_PASSWORD", ""),
+        analytics_user=env.get("POSTGRES_ANALYTICS_USER", "").strip(),
+        analytics_password=env.get("POSTGRES_ANALYTICS_PASSWORD", ""),
+    )
+    if not all(values):
+        raise RuntimeError(
+            "POSTGRES_APP_USER/PASSWORD and POSTGRES_ANALYTICS_USER/PASSWORD are required"
+        )
+    if values.app_user == values.analytics_user:
+        raise RuntimeError("Application and analytics logins must be different roles")
+    if values.app_user == "medicore_analytics_reader" or values.analytics_user == "medicore_analytics_reader":
+        raise RuntimeError("Login roles cannot reuse the analytics group role")
+    return values
+
+
+def _ensure_role(
+    connection: psycopg.Connection,
+    name: str,
+    password: str | None = None,
+) -> None:
+    exists = connection.execute(
+        "SELECT 1 FROM pg_roles WHERE rolname = %s",
+        (name,),
+    ).fetchone()
+    identifier = sql.Identifier(name)
+    if password is None:
+        statement = (
+            sql.SQL("ALTER ROLE {} NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS")
+            .format(identifier)
+            if exists
+            else sql.SQL("CREATE ROLE {} NOLOGIN NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS")
+            .format(identifier)
+        )
+    else:
+        statement = (
+            sql.SQL("ALTER ROLE {} LOGIN PASSWORD {} NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS")
+            .format(identifier, sql.Literal(password))
+            if exists
+            else sql.SQL("CREATE ROLE {} LOGIN PASSWORD {} NOSUPERUSER NOCREATEDB NOCREATEROLE NOREPLICATION NOBYPASSRLS")
+            .format(identifier, sql.Literal(password))
+        )
+    connection.execute(statement)
+
+
+def provision_roles(
+    database_url: str | None = None,
+    settings: RoleSettings | None = None,
+) -> None:
+    """Create/update application roles and grant only the privileges they need."""
+    url = database_url or os.getenv("DATABASE_URL", "")
+    if not url:
+        raise RuntimeError("DATABASE_URL is required for role provisioning")
+    roles = settings or _settings()
+
+    with psycopg.connect(url) as connection:
+        with connection.transaction():
+            owner = connection.execute("SELECT current_user").fetchone()[0]
+            database_name = connection.info.dbname
+            if owner in {roles.app_user, roles.analytics_user}:
+                raise RuntimeError("DATABASE_URL must use an administrator/migration-owner login")
+            if database_name in {roles.app_user, roles.analytics_user}:
+                raise RuntimeError("Database name is not a valid application role configuration")
+
+            _ensure_role(connection, "medicore_analytics_reader")
+            _ensure_role(connection, roles.app_user, roles.app_password)
+            _ensure_role(connection, roles.analytics_user, roles.analytics_password)
+
+            connection.execute(
+                sql.SQL("GRANT CONNECT ON DATABASE {} TO {}").format(
+                    sql.Identifier(database_name), sql.Identifier(roles.app_user)
+                )
+            )
+            connection.execute(
+                sql.SQL("GRANT USAGE ON SCHEMA public TO {}").format(
+                    sql.Identifier(roles.app_user)
+                )
+            )
+            connection.execute(
+                sql.SQL("GRANT SELECT, INSERT, UPDATE, DELETE ON ALL TABLES IN SCHEMA public TO {}").format(
+                    sql.Identifier(roles.app_user)
+                )
+            )
+            connection.execute(
+                sql.SQL("GRANT USAGE, SELECT, UPDATE ON ALL SEQUENCES IN SCHEMA public TO {}").format(
+                    sql.Identifier(roles.app_user)
+                )
+            )
+            connection.execute(
+                sql.SQL(
+                    "ALTER DEFAULT PRIVILEGES FOR ROLE {} IN SCHEMA public "
+                    "GRANT SELECT, INSERT, UPDATE, DELETE ON TABLES TO {}"
+                ).format(sql.Identifier(owner), sql.Identifier(roles.app_user))
+            )
+            connection.execute(
+                sql.SQL(
+                    "ALTER DEFAULT PRIVILEGES FOR ROLE {} IN SCHEMA public "
+                    "GRANT USAGE, SELECT, UPDATE ON SEQUENCES TO {}"
+                ).format(sql.Identifier(owner), sql.Identifier(roles.app_user))
+            )
+
+            connection.execute(
+                sql.SQL("GRANT CONNECT ON DATABASE {} TO {}").format(
+                    sql.Identifier(database_name), sql.Identifier(roles.analytics_user)
+                )
+            )
+            connection.execute(
+                sql.SQL("GRANT USAGE ON SCHEMA public TO medicore_analytics_reader")
+            )
+            connection.execute(
+                sql.SQL("GRANT medicore_analytics_reader TO {}").format(
+                    sql.Identifier(roles.analytics_user)
+                )
+            )
+            connection.execute(
+                sql.SQL(
+                    "ALTER ROLE {} SET default_transaction_read_only = on"
+                ).format(sql.Identifier(roles.analytics_user))
+            )
+
+
+if __name__ == "__main__":
+    provision_roles()
+    print("PostgreSQL application and analytics roles provisioned")
