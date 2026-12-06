@@ -26,17 +26,28 @@ Browser request path:
 
 The Nginx upstream is runtime-configurable with `BACKEND_UPSTREAM`. Do not change it to Express until endpoint parity, user/session behavior, file handling, permissions, and end-to-end regression are accepted.
 
-## 2. Provider resources
+## 2. Railway project and service configuration
 
-For a Railway deployment, create a dedicated private project and a non-production environment named `staging`. Do not reuse unrelated projects or production data.
+For Railway, create a dedicated private project named `medicore-staging` and a non-production environment named `staging`. The account must have an active plan that permits the required services and volumes. Do not reuse unrelated projects or production data.
 
-Provision:
-- One managed PostgreSQL database, with private networking enabled and no public TCP proxy.
-- One MongoDB service with authentication, TLS and managed backups, or a separately managed MongoDB provider such as Atlas using its private connectivity option where available.
-- Four app services built from this repository's Dockerfiles, using the root-relative directories shown in the topology table.
-- One public domain for `frontend` only.
+Create a PostgreSQL service from Railway's managed PostgreSQL offering. Keep its TCP endpoint private. Create MongoDB as a separately secured, persistent MongoDB service (or use an independently managed MongoDB provider with TLS and backups); do not publish its TCP listener. A MongoDB container service must have a persistent volume mounted at `/data/db`, authentication enabled and an authenticated health check. Avoid unverified community database templates for any data that matters.
 
-Do not use an unverified community database template for data that matters. For the assessment demo, use synthetic records only. Keep the MongoDB database and PostgreSQL target separate until the migration reconciliation and cut-over process has been reviewed.
+Create the following Git-connected services from the same repository. Set each root directory exactly as listed and use the directory's Dockerfile:
+
+| Railway service | Root directory | Container port | Public domain |
+|---|---|---:|---|
+| `frontend` | `frontend` | 80 | Yes — attach the public HTTPS domain here only |
+| `backend` | `backend` | 8001 | No — private network |
+| `express-api` | `express-api` | 8002 | No — private network |
+| `analytics-service` | `analytics-service` | 8003 | No — private network |
+| `db-migrate` | `backend` | One-shot; no listener | No — run as a manual/one-off job, not a public service |
+
+For `db-migrate`, override the start command to `python -m postgres.migrate && python -m postgres.provision_roles`. Give only this short-lived job the database-owner `DATABASE_URL` and the two login passwords needed by the provisioner. Run it after PostgreSQL is ready and before Express/analytics are started. Remove/stop the one-shot job after success. Do not copy its owner connection into the long-running backend or other runtime services.
+
+Configure Railway's private hostnames for the MongoDB and PostgreSQL services in the app variables. Use Railway's variable-reference picker for service hostnames, database names and generated credentials; do not hard-code secrets in the repository. Only the frontend needs a public domain. Point its `BACKEND_UPSTREAM` to the backend's private host and port, for example `http://<backend-private-host>:8001`.
+
+Do not use any unverified community database template for real or sensitive records. For the assessment demo, use synthetic records only. Keep MongoDB and the PostgreSQL target separate until migration reconciliation and cut-over have been reviewed.
+
 
 ## 3. Deploy order
 
