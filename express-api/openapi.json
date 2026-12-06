@@ -1,0 +1,3057 @@
+{
+  "openapi": "3.1.0",
+  "info": {
+    "title": "MediCore Express API",
+    "version": "1.0.0",
+    "description": "Staff-facing patient and appointment operations backed by PostgreSQL. The current FastAPI/MongoDB API remains the frontend runtime during phased migration. All example records must be synthetic."
+  },
+  "servers": [
+    {
+      "url": "/"
+    }
+  ],
+  "tags": [
+    {
+      "name": "Health",
+      "description": "Liveness and readiness probes"
+    },
+    {
+      "name": "Patients",
+      "description": "Patient registry, updates and timeline"
+    },
+    {
+      "name": "Appointments",
+      "description": "Clinician scheduling and appointment lifecycle"
+    },
+    {
+      "name": "Waitlist",
+      "description": "Clinician appointment wait-list and booking transitions"
+    },
+    {
+      "name": "Clinical",
+      "description": "Prescription records and diagnostic laboratory workflows"
+    },
+    {
+      "name": "Encounters",
+      "description": "Consultation encounter lifecycle and clinical summaries"
+    },
+    {
+      "name": "Admissions",
+      "description": "Ward capacity, bed availability, admissions and discharge"
+    },
+    {
+      "name": "Billing",
+      "description": "Draft invoices and a transactional payment ledger; no payment processor is called"
+    },
+    {
+      "name": "Consents",
+      "description": "Append-only consent history and withdrawal"
+    },
+    {
+      "name": "FHIR R4",
+      "description": "Consent-gated interoperability export"
+    }
+  ],
+  "components": {
+    "securitySchemes": {
+      "clerkBearer": {
+        "type": "http",
+        "scheme": "bearer",
+        "bearerFormat": "JWT",
+        "description": "Clerk session token obtained by the signed-in frontend"
+      }
+    },
+    "schemas": {
+      "Patient": {
+        "type": "object",
+        "required": [
+          "id",
+          "mrn",
+          "full_name",
+          "dob",
+          "sex",
+          "status"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "mrn": {
+            "type": "string"
+          },
+          "full_name": {
+            "type": "string"
+          },
+          "dob": {
+            "type": "string",
+            "format": "date"
+          },
+          "sex": {
+            "type": "string",
+            "enum": [
+              "female",
+              "male",
+              "other"
+            ]
+          },
+          "phone": {
+            "type": "string"
+          },
+          "email": {
+            "type": "string"
+          },
+          "address": {
+            "type": "string"
+          },
+          "blood_group": {
+            "type": "string"
+          },
+          "allergies": {
+            "type": "string"
+          },
+          "chronic_conditions": {
+            "type": "string"
+          },
+          "primary_diagnosis": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "intake",
+              "active",
+              "discharged"
+            ]
+          },
+          "urgent": {
+            "type": "boolean"
+          },
+          "assigned_doctor_id": {
+            "type": "string"
+          },
+          "assigned_doctor_name": {
+            "type": "string"
+          },
+          "created_by": {
+            "type": "string"
+          },
+          "created_by_name": {
+            "type": "string"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "PatientCreate": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "full_name",
+          "dob",
+          "sex"
+        ],
+        "properties": {
+          "full_name": {
+            "type": "string",
+            "minLength": 2,
+            "maxLength": 160
+          },
+          "dob": {
+            "type": "string",
+            "format": "date"
+          },
+          "sex": {
+            "type": "string",
+            "enum": [
+              "female",
+              "male",
+              "other"
+            ]
+          },
+          "phone": {
+            "type": "string",
+            "maxLength": 40
+          },
+          "email": {
+            "type": "string",
+            "format": "email"
+          },
+          "address": {
+            "type": "string",
+            "maxLength": 500
+          },
+          "blood_group": {
+            "type": "string",
+            "maxLength": 5
+          },
+          "allergies": {
+            "type": "string",
+            "maxLength": 2000
+          },
+          "chronic_conditions": {
+            "type": "string",
+            "maxLength": 2000
+          },
+          "primary_diagnosis": {
+            "type": "string",
+            "maxLength": 1000
+          },
+          "assigned_doctor_id": {
+            "type": "string"
+          }
+        }
+      },
+      "Appointment": {
+        "type": "object",
+        "required": [
+          "id",
+          "patient_id",
+          "patient_name",
+          "scheduled_at",
+          "status"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "patient_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "patient_name": {
+            "type": "string"
+          },
+          "doctor_id": {
+            "type": "string"
+          },
+          "doctor_name": {
+            "type": "string"
+          },
+          "scheduled_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "reason": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "scheduled",
+              "checked_in",
+              "in_consultation",
+              "completed",
+              "cancelled",
+              "no_show"
+            ]
+          },
+          "created_by": {
+            "type": "string"
+          },
+          "created_by_name": {
+            "type": "string"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "AppointmentCreate": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "patient_id",
+          "scheduled_at"
+        ],
+        "properties": {
+          "patient_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "doctor_id": {
+            "type": "string"
+          },
+          "scheduled_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Must include Z or an explicit UTC offset and must be in the future"
+          },
+          "reason": {
+            "type": "string",
+            "maxLength": 1000
+          }
+        }
+      },
+      "Error": {
+        "type": "object",
+        "properties": {
+          "error": {
+            "type": "string"
+          },
+          "details": {
+            "type": "array",
+            "items": {
+              "type": "object"
+            }
+          }
+        }
+      },
+      "WaitlistCreate": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "patient_id",
+          "requested_from",
+          "requested_until"
+        ],
+        "properties": {
+          "patient_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "doctor_id": {
+            "type": "string"
+          },
+          "requested_from": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Must include Z or an explicit UTC offset"
+          },
+          "requested_until": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Must be on or after requested_from and in the future"
+          },
+          "priority": {
+            "type": "string",
+            "enum": [
+              "routine",
+              "urgent"
+            ],
+            "default": "routine"
+          },
+          "notes": {
+            "type": "string",
+            "maxLength": 1000
+          }
+        }
+      },
+      "WaitlistEntry": {
+        "type": "object",
+        "required": [
+          "id",
+          "patient_id",
+          "patient_name",
+          "requested_from",
+          "requested_until",
+          "priority",
+          "status"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "patient_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "patient_name": {
+            "type": "string"
+          },
+          "doctor_id": {
+            "type": "string"
+          },
+          "doctor_name": {
+            "type": "string"
+          },
+          "requested_from": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "requested_until": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "priority": {
+            "type": "string",
+            "enum": [
+              "routine",
+              "urgent"
+            ]
+          },
+          "priority_rank": {
+            "type": "integer"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "waiting",
+              "contacted",
+              "booked",
+              "cancelled"
+            ]
+          },
+          "appointment_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "notes": {
+            "type": "string"
+          },
+          "created_by": {
+            "type": "string"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "MedicationItem": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "medication_name",
+          "dose",
+          "frequency",
+          "duration_days",
+          "quantity"
+        ],
+        "properties": {
+          "medication_name": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120
+          },
+          "strength": {
+            "type": "string",
+            "maxLength": 80
+          },
+          "dose": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80
+          },
+          "route": {
+            "type": "string",
+            "enum": [
+              "oral",
+              "topical",
+              "inhaled",
+              "intravenous",
+              "intramuscular",
+              "subcutaneous",
+              "other"
+            ]
+          },
+          "frequency": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 100
+          },
+          "duration_days": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 365
+          },
+          "quantity": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 10000
+          },
+          "refills": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 12
+          },
+          "instructions": {
+            "type": "string",
+            "maxLength": 1000
+          }
+        }
+      },
+      "PrescriptionCreate": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "patient_id",
+          "items"
+        ],
+        "properties": {
+          "patient_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "diagnosis": {
+            "type": "string",
+            "maxLength": 500
+          },
+          "items": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 30,
+            "items": {
+              "$ref": "#/components/schemas/MedicationItem"
+            }
+          }
+        }
+      },
+      "LabOrderCreate": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "patient_id",
+          "test_name"
+        ],
+        "properties": {
+          "patient_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "test_name": {
+            "type": "string",
+            "minLength": 2,
+            "maxLength": 160
+          },
+          "specimen": {
+            "type": "string",
+            "maxLength": 100
+          },
+          "priority": {
+            "type": "string",
+            "enum": [
+              "routine",
+              "urgent",
+              "stat"
+            ]
+          },
+          "notes": {
+            "type": "string",
+            "maxLength": 1000
+          }
+        }
+      },
+      "LabObservation": {
+        "type": "object",
+        "required": [
+          "id",
+          "lab_order_id",
+          "display",
+          "observed_at"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "lab_order_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "code": {
+            "type": "string"
+          },
+          "display": {
+            "type": "string"
+          },
+          "value_numeric": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "value_text": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "unit_code": {
+            "type": "string"
+          },
+          "reference_low": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "reference_high": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "observed_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "observed_by": {
+            "type": "string"
+          },
+          "observed_by_name": {
+            "type": "string"
+          }
+        }
+      },
+      "LabObservationInput": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "display"
+        ],
+        "properties": {
+          "code": {
+            "type": "string",
+            "maxLength": 80
+          },
+          "display": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 160
+          },
+          "value_numeric": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "value_text": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "maxLength": 4000
+          },
+          "unit_code": {
+            "type": "string",
+            "maxLength": 32,
+            "description": "Required when value_numeric is supplied"
+          },
+          "reference_low": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "reference_high": {
+            "type": [
+              "number",
+              "null"
+            ]
+          },
+          "observed_at": {
+            "type": "string",
+            "format": "date-time",
+            "description": "Optional offset-aware observation timestamp"
+          }
+        },
+        "oneOf": [
+          {
+            "required": [
+              "value_numeric",
+              "unit_code"
+            ]
+          },
+          {
+            "required": [
+              "value_text"
+            ]
+          }
+        ]
+      },
+      "Encounter": {
+        "type": "object",
+        "required": [
+          "id",
+          "patient_id",
+          "patient_name",
+          "started_at",
+          "clinical_summary"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "patient_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "patient_name": {
+            "type": "string"
+          },
+          "appointment_id": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "uuid"
+          },
+          "clinician_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "clinician_name": {
+            "type": "string"
+          },
+          "started_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "ended_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "clinical_summary": {
+            "type": "string"
+          }
+        }
+      },
+      "Ward": {
+        "type": "object",
+        "required": [
+          "id",
+          "code",
+          "name",
+          "bed_count",
+          "occupied_beds",
+          "available_beds"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "code": {
+            "type": "string"
+          },
+          "name": {
+            "type": "string"
+          },
+          "description": {
+            "type": "string"
+          },
+          "active": {
+            "type": "boolean"
+          },
+          "bed_count": {
+            "type": "integer"
+          },
+          "occupied_beds": {
+            "type": "integer"
+          },
+          "available_beds": {
+            "type": "integer"
+          }
+        }
+      },
+      "Bed": {
+        "type": "object",
+        "required": [
+          "id",
+          "code",
+          "category",
+          "ward_id",
+          "ward",
+          "active",
+          "occupied"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "code": {
+            "type": "string"
+          },
+          "category": {
+            "type": "string",
+            "enum": [
+              "general",
+              "private",
+              "icu",
+              "isolation",
+              "maternity",
+              "pediatric",
+              "other"
+            ]
+          },
+          "ward_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "ward": {
+            "type": "string"
+          },
+          "active": {
+            "type": "boolean"
+          },
+          "occupied": {
+            "type": "boolean"
+          }
+        }
+      },
+      "Admission": {
+        "type": "object",
+        "required": [
+          "id",
+          "patient_id",
+          "patient_name",
+          "ward_id",
+          "ward",
+          "bed_id",
+          "bed",
+          "diagnosis",
+          "status",
+          "admitted_at"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "patient_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "patient_name": {
+            "type": "string"
+          },
+          "ward_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "ward": {
+            "type": "string"
+          },
+          "bed_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "bed": {
+            "type": "string"
+          },
+          "bed_category": {
+            "type": "string"
+          },
+          "diagnosis": {
+            "type": "string"
+          },
+          "notes": {
+            "type": "string"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "admitted",
+              "discharged"
+            ]
+          },
+          "admitted_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "discharged_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "admitted_by": {
+            "type": "string"
+          },
+          "admitted_by_name": {
+            "type": "string"
+          },
+          "discharged_by": {
+            "type": "string"
+          },
+          "discharged_by_name": {
+            "type": "string"
+          }
+        }
+      },
+      "AdmissionCreate": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "patient_id",
+          "bed_id",
+          "diagnosis"
+        ],
+        "properties": {
+          "patient_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "bed_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "diagnosis": {
+            "type": "string",
+            "minLength": 2,
+            "maxLength": 500
+          },
+          "notes": {
+            "type": "string",
+            "maxLength": 2000
+          }
+        }
+      },
+      "InvoiceLine": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "description",
+          "quantity",
+          "unit_price_minor"
+        ],
+        "properties": {
+          "description": {
+            "type": "string",
+            "minLength": 2,
+            "maxLength": 200
+          },
+          "quantity": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 10000
+          },
+          "unit_price_minor": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 100000000
+          }
+        }
+      },
+      "InvoiceCreate": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "patient_id",
+          "lines"
+        ],
+        "properties": {
+          "patient_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "currency": {
+            "type": "string",
+            "enum": [
+              "INR",
+              "USD",
+              "EUR",
+              "GBP"
+            ],
+            "default": "INR"
+          },
+          "lines": {
+            "type": "array",
+            "minItems": 1,
+            "maxItems": 50,
+            "items": {
+              "$ref": "#/components/schemas/InvoiceLine"
+            }
+          },
+          "due_date": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "notes": {
+            "type": "string",
+            "maxLength": 2000
+          }
+        }
+      },
+      "PaymentCreate": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "amount_minor",
+          "method",
+          "idempotency_key"
+        ],
+        "properties": {
+          "amount_minor": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 100000000
+          },
+          "method": {
+            "type": "string",
+            "enum": [
+              "cash",
+              "card_terminal",
+              "upi",
+              "bank_transfer",
+              "insurance"
+            ]
+          },
+          "reference": {
+            "type": "string",
+            "maxLength": 120,
+            "description": "Provider or receipt reference only. Never send card number, CVV/CVC or security data."
+          },
+          "idempotency_key": {
+            "type": "string",
+            "format": "uuid",
+            "description": "Reuse this key for a retry of the same payment operation."
+          }
+        }
+      },
+      "Invoice": {
+        "type": "object",
+        "required": [
+          "id",
+          "patient_id",
+          "patient_name",
+          "currency",
+          "lines",
+          "total_minor",
+          "amount_paid_minor",
+          "status"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "patient_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "patient_name": {
+            "type": "string"
+          },
+          "currency": {
+            "type": "string",
+            "enum": [
+              "INR",
+              "USD",
+              "EUR",
+              "GBP"
+            ]
+          },
+          "lines": {
+            "type": "array",
+            "items": {
+              "$ref": "#/components/schemas/InvoiceLine"
+            }
+          },
+          "total_minor": {
+            "type": "integer"
+          },
+          "amount_paid_minor": {
+            "type": "integer"
+          },
+          "status": {
+            "type": "string",
+            "enum": [
+              "draft",
+              "issued",
+              "part_paid",
+              "paid",
+              "void"
+            ]
+          },
+          "due_date": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date"
+          },
+          "notes": {
+            "type": "string"
+          },
+          "created_by": {
+            "type": "string"
+          },
+          "created_by_name": {
+            "type": "string"
+          },
+          "created_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "updated_at": {
+            "type": "string",
+            "format": "date-time"
+          }
+        }
+      },
+      "ConsentCreate": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "scope",
+          "granted",
+          "source"
+        ],
+        "properties": {
+          "scope": {
+            "type": "string",
+            "enum": [
+              "treatment",
+              "records",
+              "interoperability",
+              "analytics",
+              "notifications"
+            ]
+          },
+          "granted": {
+            "type": "boolean"
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "paper",
+              "portal",
+              "verbal",
+              "other"
+            ]
+          },
+          "reference_code": {
+            "type": "string",
+            "maxLength": 100
+          },
+          "valid_until": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          }
+        }
+      },
+      "ConsentRecord": {
+        "type": "object",
+        "required": [
+          "id",
+          "patient_id",
+          "scope",
+          "granted",
+          "source",
+          "recorded_at"
+        ],
+        "properties": {
+          "id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "patient_id": {
+            "type": "string",
+            "format": "uuid"
+          },
+          "scope": {
+            "type": "string",
+            "enum": [
+              "treatment",
+              "records",
+              "interoperability",
+              "analytics",
+              "notifications"
+            ]
+          },
+          "granted": {
+            "type": "boolean"
+          },
+          "source": {
+            "type": "string",
+            "enum": [
+              "paper",
+              "portal",
+              "verbal",
+              "other"
+            ]
+          },
+          "reference_code": {
+            "type": "string"
+          },
+          "recorded_by": {
+            "type": "string"
+          },
+          "recorded_by_name": {
+            "type": "string"
+          },
+          "recorded_at": {
+            "type": "string",
+            "format": "date-time"
+          },
+          "valid_until": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          },
+          "revoked_at": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "format": "date-time"
+          }
+        }
+      }
+    }
+  },
+  "security": [
+    {
+      "clerkBearer": []
+    }
+  ],
+  "paths": {
+    "/health/live": {
+      "get": {
+        "tags": [
+          "Health"
+        ],
+        "summary": "Liveness probe",
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "Process is alive"
+          }
+        }
+      }
+    },
+    "/health/ready": {
+      "get": {
+        "tags": [
+          "Health"
+        ],
+        "summary": "PostgreSQL readiness probe",
+        "security": [],
+        "responses": {
+          "200": {
+            "description": "Database connected"
+          },
+          "503": {
+            "description": "Database unavailable"
+          }
+        }
+      }
+    },
+    "/api/patients": {
+      "get": {
+        "tags": [
+          "Patients"
+        ],
+        "summary": "List patients visible to the authenticated staff member",
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "intake",
+                "active",
+                "discharged"
+              ]
+            }
+          },
+          {
+            "name": "urgent",
+            "in": "query",
+            "schema": {
+              "type": "boolean"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 500
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Patient records",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Patient"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Role not permitted"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Patients"
+        ],
+        "summary": "Register a patient",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PatientCreate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Patient registered",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Patient"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Role not permitted"
+          },
+          "422": {
+            "description": "Invalid payload"
+          }
+        }
+      }
+    },
+    "/api/patients/{patientId}": {
+      "parameters": [
+        {
+          "name": "patientId",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      ],
+      "get": {
+        "tags": [
+          "Patients"
+        ],
+        "summary": "Get an authorized patient record",
+        "responses": {
+          "200": {
+            "description": "Patient record",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Patient"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Patient not found"
+          }
+        }
+      },
+      "patch": {
+        "tags": [
+          "Patients"
+        ],
+        "summary": "Update permitted patient fields",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Updated patient"
+          },
+          "403": {
+            "description": "Role or field not permitted"
+          },
+          "404": {
+            "description": "Patient not found"
+          },
+          "422": {
+            "description": "Invalid update"
+          }
+        }
+      }
+    },
+    "/api/patients/{patientId}/status": {
+      "post": {
+        "tags": [
+          "Patients"
+        ],
+        "summary": "Apply a valid patient care-status transition",
+        "parameters": [
+          {
+            "name": "patientId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "to_status"
+                ],
+                "properties": {
+                  "to_status": {
+                    "type": "string",
+                    "enum": [
+                      "active",
+                      "discharged"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Updated patient"
+          },
+          "404": {
+            "description": "Patient not found"
+          },
+          "409": {
+            "description": "Invalid transition"
+          }
+        }
+      }
+    },
+    "/api/patients/{patientId}/notes": {
+      "post": {
+        "tags": [
+          "Patients"
+        ],
+        "summary": "Add a clinical timeline note",
+        "parameters": [
+          {
+            "name": "patientId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "content"
+                ],
+                "properties": {
+                  "content": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 10000
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Timeline note created"
+          },
+          "403": {
+            "description": "Clinical role required"
+          },
+          "404": {
+            "description": "Patient not found"
+          },
+          "422": {
+            "description": "Invalid note"
+          }
+        }
+      }
+    },
+    "/api/patients/{patientId}/events": {
+      "get": {
+        "tags": [
+          "Patients"
+        ],
+        "summary": "Read patient timeline events",
+        "parameters": [
+          {
+            "name": "patientId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Timeline events"
+          },
+          "404": {
+            "description": "Patient not found"
+          }
+        }
+      }
+    },
+    "/api/appointments": {
+      "get": {
+        "tags": [
+          "Appointments"
+        ],
+        "summary": "List authorized appointments",
+        "parameters": [
+          {
+            "name": "patient_id",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "doctor_id",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "schema": {
+              "type": "string"
+            }
+          },
+          {
+            "name": "date",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "date"
+            },
+            "description": "Local calendar date in APP_TZ"
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 500
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Appointment records"
+          },
+          "403": {
+            "description": "Role not permitted"
+          },
+          "422": {
+            "description": "Invalid filter"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Appointments"
+        ],
+        "summary": "Create an appointment with atomic overlap protection",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AppointmentCreate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Appointment created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Appointment"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Role or assignment not permitted"
+          },
+          "404": {
+            "description": "Patient not found"
+          },
+          "409": {
+            "description": "Discharged patient, unavailable clinician or overlapping appointment"
+          },
+          "422": {
+            "description": "Invalid payload"
+          }
+        }
+      }
+    },
+    "/api/appointments/{appointmentId}/status": {
+      "post": {
+        "tags": [
+          "Appointments"
+        ],
+        "summary": "Transition appointment lifecycle",
+        "parameters": [
+          {
+            "name": "appointmentId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "to_status"
+                ],
+                "properties": {
+                  "to_status": {
+                    "type": "string",
+                    "enum": [
+                      "checked_in",
+                      "in_consultation",
+                      "completed",
+                      "cancelled",
+                      "no_show"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Updated appointment"
+          },
+          "403": {
+            "description": "Role not permitted"
+          },
+          "404": {
+            "description": "Appointment not found"
+          },
+          "409": {
+            "description": "Invalid or concurrent transition"
+          }
+        }
+      }
+    },
+    "/api/appointments/{appointmentId}/reschedule": {
+      "post": {
+        "tags": [
+          "Appointments"
+        ],
+        "summary": "Reschedule an active appointment",
+        "parameters": [
+          {
+            "name": "appointmentId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "scheduled_at"
+                ],
+                "properties": {
+                  "scheduled_at": {
+                    "type": "string",
+                    "format": "date-time"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Rescheduled appointment"
+          },
+          "403": {
+            "description": "Role not permitted"
+          },
+          "404": {
+            "description": "Appointment not found"
+          },
+          "409": {
+            "description": "Invalid slot or overlap"
+          },
+          "422": {
+            "description": "Invalid payload"
+          }
+        }
+      }
+    },
+    "/api/waitlist": {
+      "get": {
+        "tags": [
+          "Waitlist"
+        ],
+        "summary": "List wait-list entries visible to authenticated staff",
+        "parameters": [
+          {
+            "name": "status",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "waiting",
+                "contacted",
+                "booked",
+                "cancelled"
+              ]
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 500
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Wait-list entries",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/WaitlistEntry"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Role not permitted"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Waitlist"
+        ],
+        "summary": "Create a patient wait-list entry",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/WaitlistCreate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Wait-list entry created",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WaitlistEntry"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Role or patient assignment not permitted"
+          },
+          "404": {
+            "description": "Patient not found"
+          },
+          "409": {
+            "description": "Patient is discharged"
+          },
+          "422": {
+            "description": "Invalid payload or clinician"
+          }
+        }
+      }
+    },
+    "/api/waitlist/{entryId}/status": {
+      "post": {
+        "tags": [
+          "Waitlist"
+        ],
+        "summary": "Apply a valid wait-list transition; booking must reference a scheduled appointment for the same patient",
+        "parameters": [
+          {
+            "name": "entryId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "to_status"
+                ],
+                "properties": {
+                  "to_status": {
+                    "type": "string",
+                    "enum": [
+                      "waiting",
+                      "contacted",
+                      "booked",
+                      "cancelled"
+                    ]
+                  },
+                  "appointment_id": {
+                    "type": "string",
+                    "format": "uuid",
+                    "description": "Required only when to_status is booked"
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Wait-list entry updated",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/WaitlistEntry"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Role not permitted"
+          },
+          "404": {
+            "description": "Entry not found"
+          },
+          "409": {
+            "description": "Invalid transition or appointment reference"
+          }
+        }
+      }
+    },
+    "/api/prescriptions": {
+      "get": {
+        "tags": [
+          "Clinical"
+        ],
+        "summary": "List prescription records visible to the authenticated staff member",
+        "parameters": [
+          {
+            "name": "patient_id",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 500
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Prescription records"
+          },
+          "403": {
+            "description": "Clinical role required"
+          },
+          "422": {
+            "description": "Invalid patient ID"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Clinical"
+        ],
+        "summary": "Issue a prescription for an active patient",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PrescriptionCreate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Prescription issued"
+          },
+          "403": {
+            "description": "Prescriber role and active clinician record required"
+          },
+          "404": {
+            "description": "Patient not found"
+          },
+          "409": {
+            "description": "Patient discharged"
+          },
+          "422": {
+            "description": "Invalid prescription payload"
+          }
+        }
+      }
+    },
+    "/api/prescriptions/{prescriptionId}/discontinue": {
+      "post": {
+        "tags": [
+          "Clinical"
+        ],
+        "summary": "Discontinue an issued prescription",
+        "parameters": [
+          {
+            "name": "prescriptionId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Discontinued prescription"
+          },
+          "403": {
+            "description": "Prescriber role required"
+          },
+          "404": {
+            "description": "Issued prescription not found"
+          },
+          "409": {
+            "description": "Prescription already discontinued"
+          }
+        }
+      }
+    },
+    "/api/lab-orders": {
+      "get": {
+        "tags": [
+          "Clinical"
+        ],
+        "summary": "List diagnostic lab orders",
+        "parameters": [
+          {
+            "name": "patient_id",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "ordered",
+                "collected",
+                "processing",
+                "completed",
+                "cancelled"
+              ]
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 500
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Lab orders"
+          },
+          "403": {
+            "description": "Laboratory role required"
+          },
+          "422": {
+            "description": "Invalid query"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Clinical"
+        ],
+        "summary": "Create a diagnostic order",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/LabOrderCreate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Lab order created"
+          },
+          "403": {
+            "description": "Clinical role required"
+          },
+          "404": {
+            "description": "Patient not found"
+          },
+          "422": {
+            "description": "Invalid order payload"
+          }
+        }
+      }
+    },
+    "/api/lab-orders/{orderId}/status": {
+      "patch": {
+        "tags": [
+          "Clinical"
+        ],
+        "summary": "Apply a valid laboratory workflow transition",
+        "parameters": [
+          {
+            "name": "orderId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "required": [
+                  "status"
+                ],
+                "properties": {
+                  "status": {
+                    "type": "string",
+                    "enum": [
+                      "ordered",
+                      "collected",
+                      "processing",
+                      "completed",
+                      "cancelled"
+                    ]
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Updated lab order"
+          },
+          "403": {
+            "description": "Lab staff role required"
+          },
+          "404": {
+            "description": "Lab order not found"
+          },
+          "409": {
+            "description": "Invalid transition or no structured observations"
+          }
+        }
+      }
+    },
+    "/api/lab-orders/{orderId}/observations": {
+      "get": {
+        "tags": [
+          "Clinical"
+        ],
+        "summary": "Read structured lab observations",
+        "parameters": [
+          {
+            "name": "orderId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Lab observations",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/LabObservation"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Lab staff role required"
+          },
+          "404": {
+            "description": "Lab order not found"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Clinical"
+        ],
+        "summary": "Record structured diagnostic observations",
+        "parameters": [
+          {
+            "name": "orderId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "observations"
+                ],
+                "properties": {
+                  "observations": {
+                    "type": "array",
+                    "minItems": 1,
+                    "maxItems": 100,
+                    "items": {
+                      "$ref": "#/components/schemas/LabObservationInput"
+                    }
+                  },
+                  "complete": {
+                    "type": "boolean",
+                    "default": false
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Observations recorded"
+          },
+          "403": {
+            "description": "Lab staff role required"
+          },
+          "404": {
+            "description": "Lab order not found"
+          },
+          "409": {
+            "description": "Order must be processing"
+          },
+          "422": {
+            "description": "Invalid observation or reference range"
+          }
+        }
+      }
+    },
+    "/api/encounters": {
+      "get": {
+        "tags": [
+          "Encounters"
+        ],
+        "summary": "List consultation encounters visible to authenticated clinical staff",
+        "parameters": [
+          {
+            "name": "patient_id",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "open",
+                "closed"
+              ]
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 500
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Encounter records",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Encounter"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Clinical role required"
+          },
+          "422": {
+            "description": "Invalid patient ID"
+          }
+        }
+      }
+    },
+    "/api/encounters/{encounterId}": {
+      "get": {
+        "tags": [
+          "Encounters"
+        ],
+        "summary": "Retrieve an encounter in the authenticated clinician's scope",
+        "parameters": [
+          {
+            "name": "encounterId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Encounter record",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Encounter"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Clinical role required"
+          },
+          "404": {
+            "description": "Encounter not found"
+          }
+        }
+      }
+    },
+    "/api/encounters/{encounterId}/summary": {
+      "patch": {
+        "tags": [
+          "Encounters"
+        ],
+        "summary": "Update the clinical summary while the encounter is open",
+        "parameters": [
+          {
+            "name": "encounterId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": [
+                  "clinical_summary"
+                ],
+                "properties": {
+                  "clinical_summary": {
+                    "type": "string",
+                    "maxLength": 20000
+                  }
+                }
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Updated encounter summary",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Encounter"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Doctor or administrator role required"
+          },
+          "404": {
+            "description": "Encounter not found"
+          },
+          "409": {
+            "description": "Encounter already completed"
+          },
+          "422": {
+            "description": "Invalid summary"
+          }
+        }
+      }
+    },
+    "/api/wards": {
+      "get": {
+        "tags": [
+          "Admissions"
+        ],
+        "summary": "List active wards with total, occupied and available bed counts",
+        "responses": {
+          "200": {
+            "description": "Ward occupancy summary",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Ward"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Clinical role required"
+          }
+        }
+      }
+    },
+    "/api/beds": {
+      "get": {
+        "tags": [
+          "Admissions"
+        ],
+        "summary": "List active beds with occupancy status",
+        "parameters": [
+          {
+            "name": "ward_id",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Bed availability list",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Bed"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Clinical role required"
+          },
+          "422": {
+            "description": "Invalid ward ID"
+          }
+        }
+      }
+    },
+    "/api/admissions": {
+      "get": {
+        "tags": [
+          "Admissions"
+        ],
+        "summary": "List admission history visible to clinical staff",
+        "parameters": [
+          {
+            "name": "patient_id",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "status",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "enum": [
+                "admitted",
+                "discharged"
+              ]
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 500
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Admission records",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Admission"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Clinical role required"
+          },
+          "422": {
+            "description": "Invalid filter"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Admissions"
+        ],
+        "summary": "Admit a patient to an available bed",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/AdmissionCreate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Patient admitted",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Admission"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Admission role required"
+          },
+          "404": {
+            "description": "Patient or active bed not found"
+          },
+          "409": {
+            "description": "Patient or bed already has an active admission"
+          },
+          "422": {
+            "description": "Invalid admission payload"
+          }
+        }
+      }
+    },
+    "/api/admissions/{admissionId}/discharge": {
+      "post": {
+        "tags": [
+          "Admissions"
+        ],
+        "summary": "Discharge a patient and release the bed for future admissions",
+        "parameters": [
+          {
+            "name": "admissionId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Discharged admission",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Admission"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Doctor or administrator role required"
+          },
+          "404": {
+            "description": "Active admission not found"
+          }
+        }
+      }
+    },
+    "/api/billing/patients": {
+      "get": {
+        "tags": [
+          "Billing"
+        ],
+        "summary": "Search billing-visible patient records by name or medical record number",
+        "parameters": [
+          {
+            "name": "q",
+            "in": "query",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "minLength": 2,
+              "maxLength": 80
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Patient lookup records"
+          },
+          "403": {
+            "description": "Billing role required"
+          },
+          "422": {
+            "description": "Invalid search text"
+          }
+        }
+      }
+    },
+    "/api/invoices": {
+      "get": {
+        "tags": [
+          "Billing"
+        ],
+        "summary": "List invoices, optionally filtered by patient",
+        "parameters": [
+          {
+            "name": "patient_id",
+            "in": "query",
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "limit",
+            "in": "query",
+            "schema": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 500
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Invoice records",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/Invoice"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Billing role required"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Billing"
+        ],
+        "summary": "Create a draft invoice and compute line totals on the server",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/InvoiceCreate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Draft invoice",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/Invoice"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Billing role required"
+          },
+          "404": {
+            "description": "Patient not found"
+          },
+          "422": {
+            "description": "Invalid invoice or total limit exceeded"
+          }
+        }
+      }
+    },
+    "/api/invoices/{invoiceId}/issue": {
+      "post": {
+        "tags": [
+          "Billing"
+        ],
+        "summary": "Issue a draft invoice",
+        "parameters": [
+          {
+            "name": "invoiceId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Issued invoice"
+          },
+          "403": {
+            "description": "Billing role required"
+          },
+          "404": {
+            "description": "Invoice not found"
+          },
+          "409": {
+            "description": "Invoice is not a draft"
+          }
+        }
+      }
+    },
+    "/api/invoices/{invoiceId}/payments": {
+      "post": {
+        "tags": [
+          "Billing"
+        ],
+        "summary": "Record a sandbox ledger payment with invoice locking and idempotent retries",
+        "parameters": [
+          {
+            "name": "invoiceId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/PaymentCreate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "Matching idempotent retry; no second ledger entry"
+          },
+          "201": {
+            "description": "Payment recorded"
+          },
+          "403": {
+            "description": "Billing role required"
+          },
+          "404": {
+            "description": "Payable invoice not found"
+          },
+          "409": {
+            "description": "Invoice balance conflict, overpayment or reused key with different request"
+          },
+          "422": {
+            "description": "Invalid payment data or sensitive card data"
+          }
+        }
+      }
+    },
+    "/api/invoices/{invoiceId}/void": {
+      "post": {
+        "tags": [
+          "Billing"
+        ],
+        "summary": "Void an unpaid draft or issued invoice",
+        "parameters": [
+          {
+            "name": "invoiceId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "Voided invoice"
+          },
+          "403": {
+            "description": "Billing role required"
+          },
+          "404": {
+            "description": "Invoice not found"
+          },
+          "409": {
+            "description": "Invoice already paid or otherwise not voidable"
+          }
+        }
+      }
+    },
+    "/api/patients/{patientId}/consents": {
+      "parameters": [
+        {
+          "name": "patientId",
+          "in": "path",
+          "required": true,
+          "schema": {
+            "type": "string",
+            "format": "uuid"
+          }
+        }
+      ],
+      "get": {
+        "tags": [
+          "Consents"
+        ],
+        "summary": "Read append-only consent history for an authorized patient",
+        "responses": {
+          "200": {
+            "description": "Consent history",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/components/schemas/ConsentRecord"
+                  }
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Role not permitted"
+          },
+          "404": {
+            "description": "Patient not found"
+          }
+        }
+      },
+      "post": {
+        "tags": [
+          "Consents"
+        ],
+        "summary": "Record a consent decision without overwriting prior history",
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "$ref": "#/components/schemas/ConsentCreate"
+              }
+            }
+          }
+        },
+        "responses": {
+          "201": {
+            "description": "Consent decision recorded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConsentRecord"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Role not permitted"
+          },
+          "404": {
+            "description": "Patient not found"
+          },
+          "422": {
+            "description": "Invalid consent payload"
+          }
+        }
+      }
+    },
+    "/api/patients/{patientId}/consents/{scope}/revoke": {
+      "post": {
+        "tags": [
+          "Consents"
+        ],
+        "summary": "Withdraw the latest active grant by recording a new denied consent record",
+        "parameters": [
+          {
+            "name": "patientId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          },
+          {
+            "name": "scope",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "enum": [
+                "treatment",
+                "records",
+                "interoperability",
+                "analytics",
+                "notifications"
+              ]
+            }
+          }
+        ],
+        "responses": {
+          "201": {
+            "description": "Consent withdrawal recorded",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ConsentRecord"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "Role not permitted"
+          },
+          "404": {
+            "description": "Patient not found"
+          },
+          "409": {
+            "description": "No active grant exists to withdraw"
+          }
+        }
+      }
+    },
+    "/fhir/R4/Patient/{patientId}": {
+      "get": {
+        "tags": [
+          "FHIR R4"
+        ],
+        "summary": "Read a FHIR R4 Patient resource when current interoperability consent is present",
+        "parameters": [
+          {
+            "name": "patientId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "FHIR Patient resource"
+          },
+          "403": {
+            "description": "Role or interoperability consent required"
+          },
+          "404": {
+            "description": "Patient not found"
+          }
+        }
+      }
+    },
+    "/fhir/R4/Patient/{patientId}/$everything": {
+      "get": {
+        "tags": [
+          "FHIR R4"
+        ],
+        "summary": "Export a consent-gated FHIR R4 bundle containing supported relational resources",
+        "parameters": [
+          {
+            "name": "patientId",
+            "in": "path",
+            "required": true,
+            "schema": {
+              "type": "string",
+              "format": "uuid"
+            }
+          }
+        ],
+        "responses": {
+          "200": {
+            "description": "FHIR Bundle searchset of Patient, Appointment, Encounter and Observation"
+          },
+          "403": {
+            "description": "Role or interoperability consent required"
+          },
+          "404": {
+            "description": "Patient not found"
+          }
+        }
+      }
+    }
+  }
+}

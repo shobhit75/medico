@@ -4,7 +4,10 @@ from postgres.preflight import validate_snapshot
 
 def test_preflight_accepts_consistent_synthetic_relational_dataset():
     report = validate_snapshot({
-        "users": [{"user_id":"doctor-1","role":"doctor"}],
+        "users": [
+            {"user_id":"doctor-1","role":"doctor"},
+            {"user_id":"nurse-1","role":"nurse"},
+        ],
         "departments": [{"id":"d-1","code":"CARD","name":"Cardiology","description":"Synthetic department"}],
         "wards": [{"id":"w-1","department_id":"d-1","name":"Ward A","description":"Synthetic ward"}],
         "beds": [{"id":"b-1","ward_id":"w-1","code":"A-01","category":"general"}],
@@ -16,7 +19,7 @@ def test_preflight_accepts_consistent_synthetic_relational_dataset():
             "id":"a-1","patient_id":"p-1","doctor_id":"doctor-1",
             "scheduled_at":datetime.now(timezone.utc),"status":"scheduled"
         }],
-        "lab_orders": [{"id":"l-1","patient_id":"p-1","status":"ordered","test_name":"Glucose"}],
+        "lab_orders": [{"id":"l-1","patient_id":"p-1","status":"ordered","test_name":"Glucose","ordered_by":"nurse-1"}],
         "appointment_waitlist": [{"patient_id":"p-1","status":"waiting","requested_from":"2026-12-08T09:00:00+05:30","requested_until":"2026-12-08T11:00:00+05:30"}],
         "admissions": [{"patient_id":"p-1","status":"admitted","ward_id":"w-1","bed_id":"b-1"}],
         "invoices": [{"patient_id":"p-1","status":"issued","currency":"INR","total_minor":1000,"amount_paid_minor":0,"lines":[{"description":"Consultation","quantity":1,"unit_price_minor":1000}],"payments":[]}],

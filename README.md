@@ -234,7 +234,7 @@ Operational analytics distinguishes `total_slots`, `slots_used`, and `remaining_
 CI runs npm audit, pip-audit, a high-confidence/high-severity Bandit scan, backend and frontend checks, PostgreSQL migrations/integration tests, Docker Compose validation and image builds. GitHub repository rulesets are not enabled by source files; follow [docs/GITHUB_PROTECTION.md](docs/GITHUB_PROTECTION.md) and configure them in repository settings. A staging verification workflow is manually dispatched against an already-deployed HTTPS staging URL; it does not provision a cloud host or deploy the application.
 
 
-CI starts the full Docker Compose stack (MongoDB, PostgreSQL, FastAPI and Nginx frontend), waits for all service health checks, applies the PostgreSQL migration runner twice, and checks the proxied liveness/readiness routes. This validates the local multi-container topology; it does not validate a production host, TLS ingress, external secret manager or backup system.
+CI starts the six-service Docker Compose stack (MongoDB, PostgreSQL, FastAPI, Express, analytics and Nginx frontend), waits for health checks, applies PostgreSQL migrations and role provisioning twice, checks that the Express login cannot rewrite audit events and that analytics cannot query patient tables, and verifies the proxied liveness/readiness routes. This validates the local container topology; it does not validate a production host, TLS ingress, external secret manager or managed backup service.
 
 CI also performs a PostgreSQL custom-format dump and restores it into a fresh temporary database, then verifies the migration ledger survived the restore. This is a schema-level recovery test, not a production backup certification.
 
@@ -279,3 +279,31 @@ Appointment booking uses an atomic per-clinician/local-day MongoDB reservation d
 The scheduling reservation design and its crash-recovery grace period are documented in [docs/SCHEDULING_CONCURRENCY.md](docs/SCHEDULING_CONCURRENCY.md).
 
 A streaming MongoDB logical archive tool is available at [backend/scripts/mongo_archive.py](backend/scripts/mongo_archive.py); its CI backup/restore probe uses synthetic data only. Format and production limitations are documented in [docs/MONGODB_LOGICAL_BACKUP.md](docs/MONGODB_LOGICAL_BACKUP.md).
+
+
+## Parallel Express API and bounded analytics services
+
+The assessment branch `work/medicore-postgres-integration` adds an Express/PostgreSQL business API and a separate FastAPI analytics service without switching the live frontend away from the existing FastAPI/MongoDB runtime. This is an intentional strangler migration: the old route remains operational until parity, authorization, regression and cut-over checks are complete.
+
+The Express service is private inside Docker Compose and documents its endpoints in `express-api/README.md` and Swagger UI. The analytics service is documented in `analytics-service/README.md`; its database login can execute a narrow identity resolver and read only approved aggregate views, not the underlying patient or clinical tables. Migration `016_analytics_read_models.sql` installs those read models. Compose creates separate PostgreSQL logins for the Express application and analytics service on a new database volume.
+
+For a fresh local Compose volume, copy `.env.example` to `.env`, change all local-only passwords, and run:
+
+```powershell
+docker compose up -d --build --wait
+docker compose run --build --rm db-migrate
+```
+
+The one-shot `db-migrate` maintenance container runs the checksum migration runner and role provisioner. The migration-owner URL and passwords are available only to this short-lived container, not the long-running FastAPI app, Express API or analytics service. It creates separate non-superuser Express and analytics logins; analytics receives only the aggregate-reader role and a read-only transaction default. Docker entrypoint scripts run only when PostgreSQL initializes an empty data directory; the provisioner also supports an existing local/managed database.
+
+The branch is not a production cut-over: the Vite frontend still proxies application requests to FastAPI/MongoDB, no MongoDB records have been copied, and external Clerk/FHIR/messaging, HTTPS deployment, incident drills and full cross-service E2E acceptance remain outstanding.
+
+
+## Staging hosting preparation
+
+The intended synthetic-data hosting topology, private service wiring, environment-variable inventory, deploy order, backup controls and rollback procedure are documented in [docs/HOSTING_STAGING_RUNBOOK.md](docs/HOSTING_STAGING_RUNBOOK.md). The frontend Nginx upstream is configured with `BACKEND_UPSTREAM`; APIs and databases remain private. The current live frontend continues to use FastAPI/MongoDB until a separately reviewed PostgreSQL cut-over.
+
+
+## Oracle Cloud Always Free staging option
+
+Railway provisioning is not available on the connected account. The repository now includes an OCI Always Free staging deployment option for one Ubuntu/Ampere VM, using the current Docker Compose services plus Caddy automatic HTTPS and a MongoDB application login. See [deploy/oracle/README.md](deploy/oracle/README.md) and [docs/HOSTING_STAGING_RUNBOOK.md](docs/HOSTING_STAGING_RUNBOOK.md). The OCI Compose overlay is validated in CI; no Oracle account, VM, DNS record or live deployment has been provisioned by this repository change. Use synthetic records only.
