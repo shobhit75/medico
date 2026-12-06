@@ -159,3 +159,42 @@ Do not assume the OCI backup script is compatible with this AWS topology.
 This single-VM HTTP deployment does not provide high availability,
 automated disaster recovery, clinical certification or authorization
 to process real patient data.
+
+## Verified MongoDB backup and restore test
+
+**Test date:** 2026-12-06
+**Environment:** AWS EC2 staging, synthetic data only
+
+A MongoDB archive was created from the `medicore` database using
+`mongodump --archive --gzip`.
+
+- Archive: `~/backups/medicore/medicore-20261206-180531.archive.gz`
+- Archive size: approximately 3.0 KB
+- File permissions: `600`
+- SHA-256: `68b323bd921b721d7ca20ee1c022f8b6652b00656791f92c7aa5834c05b81f38`
+- Gzip integrity check: passed
+
+The archive was restored into a separate database named
+`medicore_restore_test`, using namespace remapping. The live `medicore`
+database was not overwritten.
+
+**Restore result:** 9 documents restored, 0 failures.
+
+A subsequent comparison checked all 20 source collections against the
+restored database. All collection document counts matched:
+
+| Collection | Documents |
+|---|---:|
+| patients | 3 |
+| events | 3 |
+| notifications | 2 |
+| users | 1 |
+| All other 16 collections | 0 |
+
+**Verification:** passed; all 20 collection counts matched.
+
+**Limitations:** This test demonstrates a successful logical backup and
+restore on the same EC2 instance. The archive is not an off-instance
+disaster-recovery copy, and no automated backup schedule or retention
+policy is configured. The archive contains application data and must be
+kept private. This test used synthetic staging data only.
