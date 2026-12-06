@@ -19,6 +19,8 @@ services:
       POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}
       POSTGRES_APP_USER: ${POSTGRES_APP_USER:-medicore_app}
       POSTGRES_APP_PASSWORD: ${POSTGRES_APP_PASSWORD:?Set POSTGRES_APP_PASSWORD in .env}
+      POSTGRES_ANALYTICS_USER: ${POSTGRES_ANALYTICS_USER:-medicore_analytics}
+      POSTGRES_ANALYTICS_PASSWORD: ${POSTGRES_ANALYTICS_PASSWORD:?Set POSTGRES_ANALYTICS_PASSWORD in .env}
     volumes:
       - medicore-postgres:/var/lib/postgresql/data
       - ./docker/postgres-init/01-app-user.sh:/docker-entrypoint-initdb.d/01-app-user.sh:ro
@@ -71,6 +73,24 @@ services:
       postgres: {condition: service_healthy}
     healthcheck:
       test: ["CMD","node","-e","fetch('http://127.0.0.1:8002/health/ready').then(r=>process.exit(r.ok?0:1)).catch(()=>process.exit(1))"]
+      interval: 20s
+      timeout: 5s
+      retries: 5
+
+  analytics-service:
+    build: ./analytics-service
+    restart: unless-stopped
+    environment:
+      HOST: 0.0.0.0
+      PORT: 8003
+      DATABASE_URL: postgresql://${POSTGRES_ANALYTICS_USER:-medicore_analytics}:${POSTGRES_ANALYTICS_PASSWORD:?Set POSTGRES_ANALYTICS_PASSWORD in .env}@postgres:5432/${POSTGRES_DB:-medicore_relational}
+      CLERK_PUBLISHABLE_KEY: ${CLERK_PUBLISHABLE_KEY:-}
+      CLERK_SECRET_KEY: ${CLERK_SECRET_KEY:-}
+      APP_TZ: ${APP_TZ:-Asia/Kolkata}
+    depends_on:
+      postgres: {condition: service_healthy}
+    healthcheck:
+      test: ["CMD","python","-c","import urllib.request; urllib.request.urlopen('http://127.0.0.1:8003/health/ready',timeout=3)"]
       interval: 20s
       timeout: 5s
       retries: 5
