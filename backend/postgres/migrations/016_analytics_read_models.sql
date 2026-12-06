@@ -38,7 +38,7 @@ LANGUAGE SQL
 STABLE
 SECURITY DEFINER
 SET search_path = pg_catalog, public
-AS $
+AS $function$
   SELECT
     count(*)::int,
     round((percentile_cont(0.5) WITHIN GROUP (
@@ -52,7 +52,7 @@ AS $
     AND completed_at IS NOT NULL
     AND (created_at AT TIME ZONE 'Asia/Kolkata')::date >= p_start_date
     AND (created_at AT TIME ZONE 'Asia/Kolkata')::date <= p_end_date
-$;
+$function$;
 
 CREATE OR REPLACE VIEW analytics_population_summary AS
 SELECT
