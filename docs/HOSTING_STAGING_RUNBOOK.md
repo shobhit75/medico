@@ -26,28 +26,34 @@ Browser request path:
 
 The Nginx upstream is runtime-configurable with `BACKEND_UPSTREAM`. Do not change it to Express until endpoint parity, user/session behavior, file handling, permissions, and end-to-end regression are accepted.
 
-## 2. Railway project and service configuration
+## 2. Oracle Cloud Always Free VM
 
-For Railway, create a dedicated private project named `medicore-staging` and a non-production environment named `staging`. The account must have an active plan that permits the required services and volumes. Do not reuse unrelated projects or production data.
+Railway is not the hosting target for this deployment. The selected alternative is OCI Always Free, using one Ubuntu/Ampere A1 VM and the repository's Docker Compose overlay. The exact account/VM/DNS/bootstrap sequence is documented in [deploy/oracle/README.md](../deploy/oracle/README.md).
 
-Create a PostgreSQL service from Railway's managed PostgreSQL offering. Keep its TCP endpoint private. Create MongoDB as a separately secured, persistent MongoDB service (or use an independently managed MongoDB provider with TLS and backups); do not publish its TCP listener. A MongoDB container service must have a persistent volume mounted at `/data/db`, authentication enabled and an authenticated health check. Avoid unverified community database templates for any data that matters.
+The service configuration is:
 
-Create the following Git-connected services from the same repository. Set each root directory exactly as listed and use the directory's Dockerfile:
+| Component | OCI deployment | Exposure |
+|---|---|---|
+| Caddy | Automatic HTTPS reverse proxy | Public TCP 80/443 and UDP 443 |
+| Frontend/Nginx | Container on the Docker private network | Private; reachable through Caddy |
+| FastAPI backend | Container on the Docker private network | Private port 8001 |
+| Express API | Container on the Docker private network | Private port 8002 |
+| Analytics | Container on the Docker private network | Private port 8003 |
+| MongoDB | Persistent authenticated container volume | Private port 27017; no host mapping |
+| PostgreSQL | Persistent container volume | Private port 5432; no host mapping |
+| db-migrate | One-shot maintenance container | No listener; owner credentials only for this run |
 
-| Railway service | Root directory | Container port | Public domain |
-|---|---|---:|---|
-| `frontend` | `frontend` | 80 | Yes — attach the public HTTPS domain here only |
-| `backend` | `backend` | 8001 | No — private network |
-| `express-api` | `express-api` | 8002 | No — private network |
-| `analytics-service` | `analytics-service` | 8003 | No — private network |
-| `db-migrate` | `backend` | One-shot; no listener | No — run as a manual/one-off job, not a public service |
+Create the VM within the published Always Free home-region OCPU, memory and boot/block-storage allowances. Use an Ubuntu 24.04 ARM/Ampere A1 image, keep SSH ingress restricted to your own IP/CIDR, and expose only the web ingress ports. OCI may reclaim compute it classifies as idle and A1 capacity is not guaranteed; check the current Oracle limits and keep independent backups.
 
-For `db-migrate`, override the start command to `python -m postgres.migrate && python -m postgres.provision_roles`. Give only this short-lived job the database-owner `DATABASE_URL` and the two login passwords needed by the provisioner. Run it after PostgreSQL is ready and before Express/analytics are started. Remove/stop the one-shot job after success. Do not copy its owner connection into the long-running backend or other runtime services.
+The OCI overlay `docker-compose.oracle.yml` enables MongoDB root authentication and creates an application user limited to `readWrite` on the MediCore database. Caddy terminates HTTPS and proxies to the private frontend container. Only Caddy publishes host ports. Do not publish MongoDB, PostgreSQL, FastAPI, Express or analytics.
 
-Configure Railway's private hostnames for the MongoDB and PostgreSQL services in the app variables. Use Railway's variable-reference picker for service hostnames, database names and generated credentials; do not hard-code secrets in the repository. Only the frontend needs a public domain. Point its `BACKEND_UPSTREAM` to the backend's private host and port, for example `http://<backend-private-host>:8001`.
+Copy `.env.oracle.example` to `.env.oracle`, generate distinct URI-safe passwords, set the domain and Clerk staging keys, and run:
 
-Do not use any unverified community database template for real or sensitive records. For the assessment demo, use synthetic records only. Keep MongoDB and the PostgreSQL target separate until migration reconciliation and cut-over have been reviewed.
+```bash
+./deploy/oracle/deploy.sh
+```
 
+The deployment script starts MongoDB/PostgreSQL and the current app, applies the relational migrations and role provisioning with the short-lived maintenance container, then starts Express/analytics and Caddy. Use synthetic identities and records only. No live cloud resource or DNS record is created by repository automation.
 
 ## 3. Deploy order
 
