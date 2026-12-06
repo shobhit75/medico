@@ -50,7 +50,8 @@ SELECT
   sex,
   count(*)::int AS patient_count
 FROM patients
-GROUP BY age_band, sex\nHAVING count(*) >= 5;
+GROUP BY age_band, sex
+HAVING count(*) >= 5;
 
 CREATE OR REPLACE FUNCTION analytics_resolve_member(p_external_subject VARCHAR)
 RETURNS TABLE(user_id TEXT, active BOOLEAN, roles VARCHAR[])
