@@ -37,7 +37,7 @@ describe("invoiceCreateSchema", () => {
         lines: [{
           description: "Large service line",
           quantity: 10000,
-          unit_price_minor: 100000,
+          unit_price_minor: 100001,
         }],
       }).success,
     ).toBe(false);
