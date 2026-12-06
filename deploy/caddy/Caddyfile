@@ -1,0 +1,15 @@
+{
+    auto_https disable_redirects
+    default_sni 3.104.53.36
+}
+
+3.104.53.36 {
+    tls {
+        issuer acme {
+            profile shortlived
+            disable_http_challenge
+        }
+    }
+
+    reverse_proxy backend:8001
+}

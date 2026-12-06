@@ -1,5 +1,12 @@
 .env
+.env.*
+!.env.example
+!.env.oracle.example
+backups/
 node_modules/
 dist/
 __pycache__/
 .venv/
+
+# Local environment backup; never commit
+.envcd.save

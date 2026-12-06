@@ -1,4 +1,5 @@
 """Patient records: registry, intake, edits, care status, notes and timeline."""
+import io
 import logging
 import os
 import re
@@ -7,6 +8,8 @@ from datetime import datetime, timedelta, timezone
 from zoneinfo import ZoneInfo
 
 from fastapi import APIRouter, Depends, HTTPException
+from fastapi.responses import StreamingResponse
+from openpyxl import Workbook
 from typing import Optional
 
 from lib.auth import current_member, ensure_patient_access
@@ -110,6 +113,78 @@ async def list_patients(
     return [Patient(**doc) for doc in docs]
 
 
+
+@router.get("/patients/export.xlsx")
+async def export_patients_excel(
+    q: Optional[str] = None,
+    status: Optional[str] = None,
+    urgent: Optional[bool] = None,
+    member: dict = Depends(current_member),
+):
+    if member.get("role") not in {"admin", "doctor", "nurse", "front_desk"}:
+        raise HTTPException(status_code=403, detail="Your role cannot access the patient registry")
+
+    query: dict = {}
+    if member["role"] == "doctor":
+        query["assigned_doctor_id"] = member["user_id"]
+    if status in PATIENT_STATUSES:
+        query["status"] = status
+    if urgent is not None:
+        query["urgent"] = urgent
+    if q and q.strip():
+        safe = re.escape(q.strip())
+        query["$or"] = [
+            {"full_name": {"$regex": safe, "$options": "i"}},
+            {"mrn": {"$regex": safe, "$options": "i"}},
+        ]
+
+    docs = await db.patients.find(query).sort("created_at", -1).to_list(500)
+
+    workbook = Workbook()
+    sheet = workbook.active
+    sheet.title = "Patients"
+    sheet.append([
+        "MRN", "Patient Name", "Date of Birth", "Sex",
+        "Status", "Urgent", "Assigned Doctor",
+    ])
+
+    def safe_cell(value):
+        text = "" if value is None else str(value)
+        if text.startswith(("=", "+", "-", "@", "\t", "\r")):
+            return "'" + text
+        return text
+
+    for doc in docs:
+        raw_status = doc.get("status", "")
+        sheet.append([
+            safe_cell(doc.get("mrn")),
+            safe_cell(doc.get("full_name")),
+            safe_cell(doc.get("dob")),
+            safe_cell(doc.get("sex")),
+            safe_cell(STATUS_LABELS.get(raw_status, raw_status)),
+            "Yes" if doc.get("urgent", False) else "No",
+            safe_cell(doc.get("assigned_doctor_name") or "Unassigned"),
+        ])
+
+    sheet.freeze_panes = "A2"
+    sheet.auto_filter.ref = sheet.dimensions
+    for column, width in {
+        "A": 20, "B": 28, "C": 16, "D": 12,
+        "E": 18, "F": 12, "G": 28,
+    }.items():
+        sheet.column_dimensions[column].width = width
+
+    output = io.BytesIO()
+    workbook.save(output)
+    output.seek(0)
+
+    return StreamingResponse(
+        output,
+        media_type="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet",
+        headers={"Content-Disposition": 'attachment; filename="medicore-patients.xlsx"'},
+    )
+
+
 @router.post("/patients", response_model=Patient, status_code=201)
 async def create_patient(body: PatientCreate, member: dict = Depends(current_member)):
     if member["role"] not in INTAKE_ROLES:
@@ -128,6 +203,12 @@ async def create_patient(body: PatientCreate, member: dict = Depends(current_mem
         patient.model_dump(), "status_change",
         f"Patient registered — intake started ({patient.mrn})",
         member, meta={"to_status": "intake"},
+    )
+    await notify_user(
+        member["user_id"], "patient_registered",
+        "Patient registration recorded",
+        "A new patient record was successfully registered.",
+        f"/patients/{patient.id}",
     )
     return patient
 

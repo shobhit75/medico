@@ -15,7 +15,7 @@ from typing import Any, Iterable, Mapping
 import psycopg
 from pymongo import MongoClient
 
-VALID_ROLES = {"admin", "doctor", "nurse", "front_desk", "lab_technician", "billing_officer"}
+VALID_ROLES = {"admin", "doctor", "nurse", "front_desk", "lab_technician", "billing_officer", "patient"}
 PATIENT_STATUSES = {"intake", "active", "discharged"}
 APPOINTMENT_STATUSES = {"scheduled", "checked_in", "in_consultation", "completed", "cancelled", "no_show"}
 LAB_STATUSES = {"ordered", "collected", "processing", "completed", "cancelled"}
@@ -27,6 +27,7 @@ CONSENT_SCOPES = {"treatment", "records", "interoperability", "analytics", "noti
 
 REQUIRED_COLUMNS = {
     "app_users": {"id", "external_subject", "display_name", "email", "active"},
+    "patient_account_links": {"id", "patient_id", "user_id", "role_code", "linked_by", "linked_at", "revoked_at"},
     "patients": {"id", "mrn", "full_name", "date_of_birth", "sex", "phone", "email", "address", "blood_group", "allergies", "chronic_conditions", "primary_diagnosis", "urgent", "assigned_clinician", "assigned_clinician_name", "created_by", "created_by_name"},
     "appointments": {"id", "patient_id", "clinician_id", "starts_at", "ends_at", "status", "reason", "created_by_name"},
     "encounters": {"id", "patient_id", "appointment_id", "clinician_id", "started_at", "ended_at", "clinical_summary"},
@@ -37,9 +38,10 @@ REQUIRED_COLUMNS = {
     "prescriptions": {"id", "patient_id", "prescriber_id", "prescriber_name", "diagnosis", "status", "issued_at", "updated_at"},
     "prescription_items": {"id", "prescription_id", "medication_name", "strength", "dose", "route", "frequency", "duration_days", "quantity", "refills", "instructions"},
     "lab_orders": {"id", "patient_id", "ordered_by", "ordered_by_name", "test_name", "specimen", "priority", "status", "notes", "created_at", "completed_at"},
+    "lab_observations": {"id", "lab_order_id", "code", "display", "value_numeric", "value_text", "unit_code", "reference_low", "reference_high", "observed_at", "observed_by", "observed_by_name"},
     "admissions": {"id", "patient_id", "bed_id", "diagnosis", "notes", "status", "admitted_by", "discharged_by", "ward_label", "bed_label"},
     "invoices": {"id", "patient_id", "currency", "total_minor", "paid_minor", "status", "due_date", "notes", "created_by", "created_by_name"},
-    "payments": {"id", "invoice_id", "amount_minor", "method", "provider_reference", "received_by", "received_by_name", "received_at"},
+    "payments": {"id", "invoice_id", "amount_minor", "method", "provider_reference", "received_by", "received_by_name", "received_at", "idempotency_key"},
     "patient_consents": {"id", "patient_id", "purpose", "granted", "source", "reference_code", "recorded_by", "recorded_by_name", "valid_from", "valid_until", "revoked_at"},
     "clinical_documents": {"id", "patient_id", "storage_key", "media_type", "category", "original_filename", "byte_size", "uploaded_by", "uploaded_by_name", "is_deleted"},
     "departments": {"id", "code", "name", "description", "active"},
@@ -50,7 +52,7 @@ REQUIRED_COLUMNS = {
 
 REQUIRED_TABLES = {
     "app_users", "roles", "user_roles", "departments", "clinicians", "patients",
-    "patient_consents", "appointments", "appointment_status_history",
+    "patient_consents", "patient_account_links", "appointments", "appointment_status_history",
     "appointment_waitlist", "encounters", "prescriptions", "prescription_items",
     "lab_orders", "lab_observations", "wards", "beds", "admissions", "invoices",
     "invoice_lines", "payments", "clinical_documents", "audit_events",
@@ -262,8 +264,8 @@ def validate_snapshot(snapshot: Mapping[str, Iterable[Mapping[str, Any]]]) -> di
         if order.get("status") not in LAB_STATUSES:
             _issue(issues, "lab_order_invalid_status")
         ordered_by = str(order.get("ordered_by") or "").strip()
-        if ordered_by and ordered_by not in clinician_ids:
-            _issue(issues, "lab_order_unknown_clinician")
+        if ordered_by and ordered_by not in user_ids:
+            _issue(issues, "lab_order_unknown_author")
         if not str(order.get("test_name") or "").strip():
             _issue(issues, "lab_order_missing_test_name")
         if order.get("result_summary"):

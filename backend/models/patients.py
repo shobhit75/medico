@@ -72,7 +72,7 @@ class PatientEvent(MongoAware):
     patient_id: str
     patient_name: str = ""
     type: Literal["note", "status_change", "document", "ai_summary", "ai_extract", "appointment",
-                  "prescription", "lab_order", "admission", "discharge", "billing"] 
+                  "prescription", "lab_order", "admission", "discharge", "billing", "consent"] 
     content: str
     author_id: str = ""
     author_name: str = ""

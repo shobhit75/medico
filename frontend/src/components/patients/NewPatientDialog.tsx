@@ -43,6 +43,7 @@ export function NewPatientDialog({ open, onOpenChange }: { open: boolean; onOpen
       toast.success(`Patient ${patient.full_name} registered (${patient.mrn})`);
       qc.invalidateQueries({ queryKey: ["patients"] });
       qc.invalidateQueries({ queryKey: ["dashboard"] });
+      qc.invalidateQueries({ queryKey: ["notifications"] });
       setForm({ ...EMPTY });
       onOpenChange(false);
     },
