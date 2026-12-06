@@ -197,6 +197,10 @@ jobs:
       - name: Verify API, least-privilege roles and backups through the OCI overlay
         run: |
           dc() { docker compose --env-file .env.oracle -f docker-compose.yml -f docker-compose.oracle.yml "$@"; }
+          set -a
+          source .env.oracle
+          set +a
+          MONGO_ROOT_URL="mongodb://${MONGO_ROOT_USER}:${MONGO_ROOT_PASSWORD}@mongo:27017/?authSource=admin"
           dc exec -T express-api node -e "fetch('http://127.0.0.1:8002/health/ready').then(async r=>{if(!r.ok)throw new Error('Express readiness failed: '+r.status);console.log(await r.text())}).catch(e=>{console.error(e);process.exit(1)})"
           test "$(dc exec -T postgres psql -U medicore -d medicore_relational -Atc "SELECT rolsuper FROM pg_roles WHERE rolname='medicore_app'")" = "f"
           test "$(dc exec -T postgres psql -U medicore -d medicore_relational -Atc "SELECT has_table_privilege('medicore_app','public.patients','SELECT') AND has_table_privilege('medicore_app','public.patients','INSERT')")" = "t"
@@ -212,8 +216,8 @@ jobs:
           dc exec -T postgres psql -U medicore -d medicore_restore_check -Atc "SELECT count(*) FROM schema_migrations" | grep -qx "16"
           dc exec -T postgres dropdb -U medicore medicore_restore_check
           dc exec -T backend python -c 'import os; from pymongo import MongoClient; d=MongoClient(os.environ["MONGO_URL"])["medicore"]; d.ci_backup_probe.insert_one({"kind":"synthetic-compose-backup-check","value":42})'
-          dc exec -T backend python scripts/mongo_archive.py dump --database medicore --output /tmp/medicore-mongo-backup.jsonl.gz
-          dc exec -T backend python scripts/mongo_archive.py restore --archive /tmp/medicore-mongo-backup.jsonl.gz --target-database medicore_restore_check
+          dc exec -T -e MONGO_URL="$MONGO_ROOT_URL" backend python scripts/mongo_archive.py dump --database medicore --output /tmp/medicore-mongo-backup.jsonl.gz
+          dc exec -T -e MONGO_URL="$MONGO_ROOT_URL" backend python scripts/mongo_archive.py restore --archive /tmp/medicore-mongo-backup.jsonl.gz --target-database medicore_restore_check
           dc exec -T backend python -c 'import os; from pymongo import MongoClient; d=MongoClient(os.environ["MONGO_URL"])["medicore_restore_check"]; x=d.ci_backup_probe.find_one({"kind":"synthetic-compose-backup-check"}); assert x and x["value"] == 42; print("MongoDB logical dump/restore verified")'
           dc exec -T backend python -c 'import os; from pymongo import MongoClient; c=MongoClient(os.environ["MONGO_URL"]); c.drop_database("medicore_restore_check"); c["medicore"].ci_backup_probe.drop()'
       - name: Stop Compose stack
