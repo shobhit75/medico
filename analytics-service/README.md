@@ -33,7 +33,7 @@ For an existing PostgreSQL volume, Docker initialization scripts are not replaye
 From this directory:
 
 ```powershell
-python -m pip install -r requirements.txt
+python -m pip install -r requirements-dev.txt
 $env:DATABASE_URL = "postgresql://analytics_test:analytics_test@127.0.0.1:1/unused"
 pytest -q
 ```
