@@ -34,13 +34,8 @@ GROUP BY (starts_at AT TIME ZONE 'Asia/Kolkata')::date;
 
 CREATE OR REPLACE VIEW analytics_lab_turnaround AS
 SELECT
-  count(*)::int AS completed_orders,
-  round((percentile_cont(0.5) WITHIN GROUP (
-    ORDER BY extract(epoch FROM (completed_at-created_at))/3600
-  ))::numeric, 2) AS median_hours,
-  round((percentile_cont(0.9) WITHIN GROUP (
-    ORDER BY extract(epoch FROM (completed_at-created_at))/3600
-  ))::numeric, 2) AS p90_hours
+  created_at::date AS created_date,
+  extract(epoch FROM (completed_at-created_at))/3600 AS turnaround_hours
 FROM lab_orders
 WHERE status='completed' AND completed_at IS NOT NULL;
 
@@ -55,7 +50,7 @@ SELECT
   sex,
   count(*)::int AS patient_count
 FROM patients
-GROUP BY age_band, sex;
+GROUP BY age_band, sex\nHAVING count(*) >= 5;
 
 CREATE OR REPLACE FUNCTION analytics_resolve_member(p_external_subject VARCHAR)
 RETURNS TABLE(user_id TEXT, active BOOLEAN, roles VARCHAR[])
