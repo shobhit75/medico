@@ -30,17 +30,26 @@ services:
       timeout: 5s
       retries: 10
 
+  db-migrate:
+    build: ./backend
+    profiles: ["maintenance"]
+    restart: "no"
+    command: ["sh", "-c", "python -m postgres.migrate && python -m postgres.provision_roles"]
+    environment:
+      DATABASE_URL: postgresql://${POSTGRES_USER:-medicore}:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}@postgres:5432/${POSTGRES_DB:-medicore_relational}
+      POSTGRES_APP_USER: ${POSTGRES_APP_USER:-medicore_app}
+      POSTGRES_APP_PASSWORD: ${POSTGRES_APP_PASSWORD:?Set POSTGRES_APP_PASSWORD in .env}
+      POSTGRES_ANALYTICS_USER: ${POSTGRES_ANALYTICS_USER:-medicore_analytics}
+      POSTGRES_ANALYTICS_PASSWORD: ${POSTGRES_ANALYTICS_PASSWORD:?Set POSTGRES_ANALYTICS_PASSWORD in .env}
+    depends_on:
+      postgres: {condition: service_healthy}
+
   backend:
     build: ./backend
     restart: unless-stopped
     environment:
       MONGO_URL: mongodb://mongo:27017
       DB_NAME: medicore
-      DATABASE_URL: postgresql://${POSTGRES_USER:-medicore}:${POSTGRES_PASSWORD:?Set POSTGRES_PASSWORD in .env}@postgres:5432/${POSTGRES_DB:-medicore_relational}
-      POSTGRES_APP_USER: ${POSTGRES_APP_USER:-medicore_app}
-      POSTGRES_APP_PASSWORD: ${POSTGRES_APP_PASSWORD:?Set POSTGRES_APP_PASSWORD in .env}
-      POSTGRES_ANALYTICS_USER: ${POSTGRES_ANALYTICS_USER:-medicore_analytics}
-      POSTGRES_ANALYTICS_PASSWORD: ${POSTGRES_ANALYTICS_PASSWORD:?Set POSTGRES_ANALYTICS_PASSWORD in .env}
       APP_TZ: ${APP_TZ:-Asia/Kolkata}
       CORS_ORIGINS: ${CORS_ORIGINS:-http://localhost:8080}
       CLERK_PUBLISHABLE_KEY: ${CLERK_PUBLISHABLE_KEY:-}
