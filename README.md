@@ -302,3 +302,8 @@ The branch is not a production cut-over: the Vite frontend still proxies applica
 ## Staging hosting preparation
 
 The intended synthetic-data hosting topology, private service wiring, environment-variable inventory, deploy order, backup controls and rollback procedure are documented in [docs/HOSTING_STAGING_RUNBOOK.md](docs/HOSTING_STAGING_RUNBOOK.md). The frontend Nginx upstream is configured with `BACKEND_UPSTREAM`; APIs and databases remain private. The current live frontend continues to use FastAPI/MongoDB until a separately reviewed PostgreSQL cut-over.
+
+
+## Oracle Cloud Always Free staging option
+
+Railway provisioning is not available on the connected account. The repository now includes an OCI Always Free staging deployment option for one Ubuntu/Ampere VM, using the current Docker Compose services plus Caddy automatic HTTPS and a MongoDB application login. See [deploy/oracle/README.md](deploy/oracle/README.md) and [docs/HOSTING_STAGING_RUNBOOK.md](docs/HOSTING_STAGING_RUNBOOK.md). The OCI Compose overlay is validated in CI; no Oracle account, VM, DNS record or live deployment has been provisioned by this repository change. Use synthetic records only.
