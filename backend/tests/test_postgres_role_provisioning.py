@@ -27,6 +27,16 @@ def test_role_provisioner_is_idempotent_and_keeps_analytics_aggregate_only():
         connection.execute(
             "GRANT medicore_role_test_extra_group TO medicore_role_test_app, medicore_role_test_analytics"
         )
+        # Simulate stale direct grants from a previous deployment.
+        connection.execute(
+            "GRANT UPDATE ON TABLE audit_events TO medicore_role_test_app"
+        )
+        connection.execute(
+            "GRANT SELECT ON TABLE patients TO medicore_role_test_analytics"
+        )
+        connection.execute(
+            "GRANT CREATE ON SCHEMA public TO medicore_role_test_app, medicore_role_test_analytics"
+        )
 
     provision_roles(DATABASE_URL, ROLE_SETTINGS)
     provision_roles(DATABASE_URL, ROLE_SETTINGS)
@@ -65,6 +75,14 @@ def test_role_provisioner_is_idempotent_and_keeps_analytics_aggregate_only():
             (ROLE_SETTINGS.app_user, ROLE_SETTINGS.analytics_user),
         ).fetchone()[0]
         assert inherited_extra_group is False
+        schema_create = connection.execute(
+            """
+            SELECT has_schema_privilege(%s, 'public', 'CREATE')
+                OR has_schema_privilege(%s, 'public', 'CREATE')
+            """,
+            (ROLE_SETTINGS.app_user, ROLE_SETTINGS.analytics_user),
+        ).fetchone()[0]
+        assert schema_create is False
 
         flags = connection.execute(
             """
