@@ -9,6 +9,8 @@ import psycopg
 from fastapi import HTTPException, Request
 from psycopg.rows import dict_row
 
+from app.database import connect_database
+
 
 ANALYTICS_ROLES = {"admin", "operations_analyst", "billing_officer", "doctor", "nurse"}
 
@@ -48,10 +50,11 @@ def resolve_member(request: Request, database_url: str | None = None) -> dict[st
         raise HTTPException(status_code=401, detail="Invalid session subject")
 
     url = database_url or os.getenv("DATABASE_URL", "")
-    if not url:
+    has_discrete_settings = all(os.getenv(key) for key in ("PGHOST", "PGDATABASE", "PGUSER", "PGPASSWORD"))
+    if not url and not has_discrete_settings:
         raise HTTPException(status_code=503, detail="Analytics database is not configured")
     try:
-        with psycopg.connect(url, row_factory=dict_row) as connection:
+        with connect_database(url, row_factory=dict_row) as connection:
             rows = connection.execute(
                 "SELECT * FROM analytics_resolve_member(%s)",
                 (subject,),
