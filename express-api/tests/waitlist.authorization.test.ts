@@ -43,11 +43,13 @@ async function startApi(
   queryHandler: (sql: string, values: unknown[]) => Promise<{ rows: unknown[]; rowCount: number }>,
 ) {
   captured = [];
+  const runQuery = async (sql: string, values: unknown[] = []) => {
+    captured.push({ sql, values });
+    return queryHandler(sql, values);
+  };
   const database = {
-    query: async (sql: string, values: unknown[] = []) => {
-      captured.push({ sql, values });
-      return queryHandler(sql, values);
-    },
+    query: runQuery,
+    connect: async () => ({ query: runQuery, release: () => undefined }),
   } as unknown as Pool;
 
   const memberMiddleware: RequestHandler = (request, _response, next) => {
