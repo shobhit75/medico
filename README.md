@@ -291,11 +291,10 @@ For a fresh local Compose volume, copy `.env.example` to `.env`, change all loca
 
 ```powershell
 docker compose up -d --build --wait
-docker compose exec backend python -m postgres.migrate
-docker compose exec backend python -m postgres.provision_roles
+docker compose run --rm db-migrate
 ```
 
-The role-provisioning command is repeatable and must run with the PostgreSQL migration-owner/admin connection. It creates separate non-superuser Express and analytics logins; the analytics login receives only the aggregate-reader role and a read-only transaction default. Keep the migration-owner URL and password out of the Express and analytics services. Docker entrypoint scripts run only when PostgreSQL initializes an empty data directory; the provisioner also supports an existing local/managed database after migrations are applied.
+The one-shot `db-migrate` maintenance container runs the checksum migration runner and role provisioner. The migration-owner URL and passwords are available only to this short-lived container, not the long-running FastAPI app, Express API or analytics service. It creates separate non-superuser Express and analytics logins; analytics receives only the aggregate-reader role and a read-only transaction default. Docker entrypoint scripts run only when PostgreSQL initializes an empty data directory; the provisioner also supports an existing local/managed database.
 
 The branch is not a production cut-over: the Vite frontend still proxies application requests to FastAPI/MongoDB, no MongoDB records have been copied, and external Clerk/FHIR/messaging, HTTPS deployment, incident drills and full cross-service E2E acceptance remain outstanding.
 
