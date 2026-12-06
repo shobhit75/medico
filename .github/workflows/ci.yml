@@ -218,8 +218,8 @@ jobs:
           dc exec -T backend python -c 'import os; from pymongo import MongoClient; d=MongoClient(os.environ["MONGO_URL"])["medicore"]; d.ci_backup_probe.insert_one({"kind":"synthetic-compose-backup-check","value":42})'
           dc exec -T -e MONGO_URL="$MONGO_ROOT_URL" backend python scripts/mongo_archive.py dump --database medicore --output /tmp/medicore-mongo-backup.jsonl.gz
           dc exec -T -e MONGO_URL="$MONGO_ROOT_URL" backend python scripts/mongo_archive.py restore --archive /tmp/medicore-mongo-backup.jsonl.gz --target-database medicore_restore_check
-          dc exec -T backend python -c 'import os; from pymongo import MongoClient; d=MongoClient(os.environ["MONGO_URL"])["medicore_restore_check"]; x=d.ci_backup_probe.find_one({"kind":"synthetic-compose-backup-check"}); assert x and x["value"] == 42; print("MongoDB logical dump/restore verified")'
-          dc exec -T backend python -c 'import os; from pymongo import MongoClient; c=MongoClient(os.environ["MONGO_URL"]); c.drop_database("medicore_restore_check"); c["medicore"].ci_backup_probe.drop()'
+          dc exec -T -e MONGO_URL="$MONGO_ROOT_URL" backend python -c 'import os; from pymongo import MongoClient; d=MongoClient(os.environ["MONGO_URL"])["medicore_restore_check"]; x=d.ci_backup_probe.find_one({"kind":"synthetic-compose-backup-check"}); assert x and x["value"] == 42; print("MongoDB logical dump/restore verified")'
+          dc exec -T -e MONGO_URL="$MONGO_ROOT_URL" backend python -c 'import os; from pymongo import MongoClient; c=MongoClient(os.environ["MONGO_URL"]); c.drop_database("medicore_restore_check"); c["medicore"].ci_backup_probe.drop()'
       - name: Stop Compose stack
         if: always()
         run: |
