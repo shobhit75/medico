@@ -114,9 +114,10 @@ def provision_roles(
             _ensure_role(connection, roles.analytics_user, roles.analytics_password)
             _clear_role_memberships(connection, roles.app_user)
             _clear_role_memberships(connection, roles.analytics_user)
+            _clear_role_memberships(connection, "medicore_analytics_reader")
 
             # Normalize existing direct grants before applying the intended role surface.
-            for login in (roles.app_user, roles.analytics_user):
+            for login in (roles.app_user, roles.analytics_user, "medicore_analytics_reader"):
                 connection.execute(
                     sql.SQL("REVOKE ALL PRIVILEGES ON ALL TABLES IN SCHEMA public FROM {}").format(
                         sql.Identifier(login)
@@ -201,6 +202,25 @@ def provision_roles(
             )
             connection.execute(
                 sql.SQL("GRANT USAGE ON SCHEMA public TO medicore_analytics_reader")
+            )
+            connection.execute(
+                sql.SQL(
+                    "GRANT SELECT ON TABLE analytics_operations_summary, "
+                    "analytics_appointment_daily, analytics_population_summary "
+                    "TO medicore_analytics_reader"
+                )
+            )
+            connection.execute(
+                sql.SQL(
+                    "GRANT EXECUTE ON FUNCTION analytics_resolve_member(VARCHAR), "
+                    "analytics_lab_turnaround(DATE, DATE) TO medicore_analytics_reader"
+                )
+            )
+            connection.execute(
+                sql.SQL(
+                    "ALTER DEFAULT PRIVILEGES FOR ROLE {} IN SCHEMA public "
+                    "REVOKE ALL ON TABLES FROM medicore_analytics_reader"
+                ).format(sql.Identifier(owner))
             )
             connection.execute(
                 sql.SQL("GRANT medicore_analytics_reader TO {}").format(
