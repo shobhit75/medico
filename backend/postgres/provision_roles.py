@@ -84,8 +84,6 @@ def provision_roles(
             database_name = connection.info.dbname
             if owner in {roles.app_user, roles.analytics_user}:
                 raise RuntimeError("DATABASE_URL must use an administrator/migration-owner login")
-            if database_name in {roles.app_user, roles.analytics_user}:
-                raise RuntimeError("Database name is not a valid application role configuration")
 
             _ensure_role(connection, "medicore_analytics_reader")
             _ensure_role(connection, roles.app_user, roles.app_password)
@@ -108,6 +106,12 @@ def provision_roles(
             )
             connection.execute(
                 sql.SQL("GRANT USAGE, SELECT, UPDATE ON ALL SEQUENCES IN SCHEMA public TO {}").format(
+                    sql.Identifier(roles.app_user)
+                )
+            )
+            # Application code may append audit events, but must not rewrite or erase them.
+            connection.execute(
+                sql.SQL("REVOKE UPDATE, DELETE, TRUNCATE ON TABLE audit_events FROM {}").format(
                     sql.Identifier(roles.app_user)
                 )
             )
