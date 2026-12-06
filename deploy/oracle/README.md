@@ -41,9 +41,10 @@ The script installs Docker Engine and the Compose plugin, enables Docker on boot
 
 ## 3. Put the repository on the VM
 
-Clone the private repository using your own GitHub authentication (for example, GitHub CLI device login), then check out the review branch:
+Clone the private repository using your own GitHub authentication (for example, GitHub CLI device login), authenticate with the GitHub CLI device flow, then check out the review branch:
 
 ```bash
+gh auth login --web
 git clone https://github.com/shobhit75/medico.git
 cd medico
 git fetch origin
