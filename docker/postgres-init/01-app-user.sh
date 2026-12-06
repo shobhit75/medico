@@ -25,11 +25,9 @@ ALTER DEFAULT PRIVILEGES FOR ROLE :"owner_user" IN SCHEMA public
 ALTER DEFAULT PRIVILEGES FOR ROLE :"owner_user" IN SCHEMA public
   GRANT USAGE, SELECT, UPDATE ON SEQUENCES TO :"app_user";
 
+CREATE ROLE medicore_analytics_reader NOLOGIN;
 CREATE ROLE :"analytics_user" LOGIN PASSWORD :'analytics_password';
 GRANT CONNECT ON DATABASE :"database_name" TO :"analytics_user";
 GRANT USAGE ON SCHEMA public TO :"analytics_user";
-GRANT SELECT ON ALL TABLES IN SCHEMA public TO :"analytics_user";
-
-ALTER DEFAULT PRIVILEGES FOR ROLE :"owner_user" IN SCHEMA public
-  GRANT SELECT ON TABLES TO :"analytics_user";
+GRANT medicore_analytics_reader TO :"analytics_user";
 SQL
