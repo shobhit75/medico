@@ -14,6 +14,7 @@ Expose only the frontend service publicly. Keep application APIs and databases o
 |---|---:|---|---|
 | `frontend` | 80 | Public HTTPS domain | Vite build served by Nginx; same-origin `/api/*` proxy |
 | `backend` | 8001 | Private | Current live FastAPI API and MongoDB-backed application |
+| `db-migrate` | One-shot | No network listener | Short-lived maintenance job for PostgreSQL migrations and role provisioning; never a public service |
 | `mongo` / managed MongoDB | 27017 | Private | Current application system of record |
 | `postgres` / managed PostgreSQL | 5432 | Private | Assessment schema and parallel Express/analytics data plane |
 | `express-api` | 8002 | Private | Parallel Express/PostgreSQL REST API; not yet the frontend's live API |
@@ -40,18 +41,19 @@ Do not use an unverified community database template for data that matters. For 
 ## 3. Deploy order
 
 1. Create the isolated staging databases and configure credentials.
-2. Deploy the `backend` image with its MongoDB connection and a migration-owner PostgreSQL connection. Run the database migrations and the least-privilege role provisioner:
+2. Run the one-shot `db-migrate` maintenance job, built from the backend image, with the PostgreSQL migration-owner URL and role secrets. It applies migrations and provisions logins:
    ```sh
    python -m postgres.migrate
    python -m postgres.provision_roles
    ```
-   Run both from the backend image working directory. The migration runner is checksum-verified and safe to invoke repeatedly. The role provisioner is intended for an administrator/migration-owner connection, not the Express or analytics login.
-3. Confirm `GET /health/live` and `GET /api/health/ready` from inside the private network.
-4. Deploy `express-api` with the dedicated application database login. Confirm `GET /health/live` and `GET /health/ready`. Keep it private.
-5. Deploy `analytics-service` with the dedicated analytics login. Confirm `GET /health/live` and `GET /health/ready`. Keep it private.
-6. Deploy `frontend` with `BACKEND_UPSTREAM=http://<backend-private-host>:8001`. Attach the public HTTPS domain to port 80.
-7. Configure Clerk's allowed origins, sign-in/sign-up redirect URLs and production/test key pair for the staging host. Use test-mode credentials for this staging environment.
-8. Run the staging verification workflow, then perform authenticated manual tests using fictional users and synthetic patient records.
+   Run both from the backend image working directory. The migration runner is checksum-verified and safe to invoke repeatedly. The role provisioner is intended for an administrator/migration-owner connection, not the Express or analytics login. Do not put the owner URL or password into the long-running `backend` container.
+3. Deploy the `backend` service with its MongoDB connection and Clerk staging keys only.
+4. Confirm `GET /health/live` and `GET /api/health/ready` from inside the private network.
+5. Deploy `express-api` with the dedicated application database login. Confirm `GET /health/live` and `GET /health/ready`. Keep it private.
+6. Deploy `analytics-service` with the dedicated analytics login. Confirm `GET /health/live` and `GET /health/ready`. Keep it private.
+7. Deploy `frontend` with `BACKEND_UPSTREAM=http://<backend-private-host>:8001`. Attach the public HTTPS domain to port 80.
+8. Configure Clerk's allowed origins, sign-in/sign-up redirect URLs and test-mode keys for the staging host.
+9. Run the staging verification workflow, then perform authenticated manual tests using fictional users and synthetic patient records.
 
 The backend and Express APIs must receive the exact public frontend origin in `CORS_ORIGINS` if direct browser calls are introduced. Current browser API calls use the Nginx same-origin proxy.
 
@@ -59,21 +61,24 @@ The backend and Express APIs must receive the exact public frontend origin in `C
 
 Values below describe names and intent; secrets must be entered through the hosting provider's secret manager, not committed to Git or pasted into chat.
 
-### `backend`
+### `backend` (long-running API)
 
 | Variable | Value / purpose |
 |---|---|
 | `MONGO_URL` | Private MongoDB URI, including TLS/auth as required |
 | `DB_NAME` | `medicore_staging` |
-| `DATABASE_URL` | PostgreSQL migration-owner connection; keep only on this migration-capable service |
-| `POSTGRES_APP_USER` | Dedicated Express login, e.g. `medicore_app` |
-| `POSTGRES_APP_PASSWORD` | Secret for the Express login |
-| `POSTGRES_ANALYTICS_USER` | Dedicated analytics login, e.g. `medicore_analytics` |
-| `POSTGRES_ANALYTICS_PASSWORD` | Secret for the analytics login |
 | `CLERK_PUBLISHABLE_KEY` / `CLERK_SECRET_KEY` | Staging/test Clerk keys |
 | `ADMIN_EMAIL` | Verified test admin address |
 | `CORS_ORIGINS` | Exact staging frontend origin |
 | `INTEGRATION_MODE` | `sandbox` |
+
+### `db-migrate` (one-shot maintenance job)
+
+| Variable | Value / purpose |
+|---|---|
+| `DATABASE_URL` | PostgreSQL migration-owner/admin connection; never add to the long-running backend |
+| `POSTGRES_APP_USER` / `POSTGRES_APP_PASSWORD` | Dedicated Express login name and secret |
+| `POSTGRES_ANALYTICS_USER` / `POSTGRES_ANALYTICS_PASSWORD` | Dedicated analytics login name and secret |
 
 Optional LLM, object-storage and email keys should remain unset until their corresponding sandbox integration has been reviewed and tested.
 
