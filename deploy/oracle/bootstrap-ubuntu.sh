@@ -19,7 +19,7 @@ fi
 
 export DEBIAN_FRONTEND=noninteractive
 apt-get update
-apt-get install -y ca-certificates curl git ufw docker.io docker-compose-v2
+apt-get install -y ca-certificates curl git gh ufw docker.io docker-compose-v2
 
 systemctl enable --now docker
 
