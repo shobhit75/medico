@@ -189,7 +189,8 @@ postgresTest("records idempotent invoice payments exactly once and prevents over
     );
     expect(persisted.rows[0]).toMatchObject({
       payment_count: 2,
-      paid: 5000,
+      // node-postgres returns PostgreSQL BIGINT values as strings to avoid precision loss.
+      paid: "5000",
     });
   } finally {
     await pool.query(
