@@ -35,6 +35,10 @@ def create_app(
 ) -> FastAPI:
     repo = repository or AnalyticsRepository()
     resolve = member_resolver or resolve_member
+
+    def current_member(request: Request) -> dict[str, Any]:
+        return resolve(request)
+
     app = FastAPI(
         title="MediCore Analytics Service",
         version="1.0.0",
@@ -60,14 +64,14 @@ def create_app(
         return {"status": "ready", "database": "connected"}
 
     @app.get("/api/analytics/operations", tags=["Operations"])
-    def operations(member: dict[str, Any] = Depends(lambda request: resolve(request))):
+    def operations(member: dict[str, Any] = Depends(current_member)):
         return repo.operations_summary()
 
     @app.get("/api/analytics/appointments/trends", tags=["Appointments"])
     def appointment_trends(
         start_date: date = Query(default_factory=lambda: date.today() - timedelta(days=30)),
         end_date: date = Query(default_factory=date.today),
-        member: dict[str, Any] = Depends(lambda request: resolve(request)),
+        member: dict[str, Any] = Depends(current_member),
     ):
         date_range = DateRange.validate_range(start_date, end_date)
         return repo.appointment_trends(date_range.start_date, date_range.end_date)
@@ -76,13 +80,13 @@ def create_app(
     def lab_turnaround(
         start_date: date = Query(default_factory=lambda: date.today() - timedelta(days=30)),
         end_date: date = Query(default_factory=date.today),
-        member: dict[str, Any] = Depends(lambda request: resolve(request)),
+        member: dict[str, Any] = Depends(current_member),
     ):
         date_range = DateRange.validate_range(start_date, end_date)
         return repo.lab_turnaround(date_range.start_date, date_range.end_date)
 
     @app.get("/api/analytics/population/summary", tags=["Population"])
-    def population_summary(member: dict[str, Any] = Depends(lambda request: resolve(request))):
+    def population_summary(member: dict[str, Any] = Depends(current_member)):
         return repo.synthetic_population_summary()
 
     return app
