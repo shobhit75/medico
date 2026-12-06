@@ -5,9 +5,9 @@ from functools import lru_cache
 from typing import Any
 
 import jwt
+import psycopg
 from fastapi import HTTPException, Request
 from psycopg.rows import dict_row
-import psycopg
 
 
 ANALYTICS_ROLES = {"admin", "operations_analyst", "billing_officer", "doctor", "nurse"}
@@ -50,23 +50,18 @@ def resolve_member(request: Request, database_url: str | None = None) -> dict[st
     url = database_url or os.getenv("DATABASE_URL", "")
     if not url:
         raise HTTPException(status_code=503, detail="Analytics database is not configured")
-    with psycopg.connect(url, row_factory=dict_row) as connection:
-        rows = connection.execute(
-            """
-            SELECT u.id::text AS id, u.active,
-                   COALESCE(array_agg(DISTINCT r.role_code)
-                     FILTER (WHERE r.role_code IS NOT NULL), ARRAY[]::varchar[]) AS roles
-            FROM app_users u
-            LEFT JOIN user_roles r ON r.user_id=u.id
-            WHERE u.external_subject=%s
-            GROUP BY u.id
-            """,
-            (subject,),
-        ).fetchall()
+    try:
+        with psycopg.connect(url, row_factory=dict_row) as connection:
+            rows = connection.execute(
+                "SELECT * FROM analytics_resolve_member(%s)",
+                (subject,),
+            ).fetchall()
+    except psycopg.Error:
+        raise HTTPException(status_code=503, detail="Analytics identity lookup unavailable")
 
     if not rows or not rows[0]["active"]:
         raise HTTPException(status_code=403, detail="Active MediCore account required")
     roles = set(rows[0]["roles"])
     if not roles.intersection(ANALYTICS_ROLES):
         raise HTTPException(status_code=403, detail="Analytics role required")
-    return {"id": rows[0]["id"], "subject": subject, "roles": sorted(roles)}
+    return {"id": rows[0]["user_id"], "subject": subject, "roles": sorted(roles)}
