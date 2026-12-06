@@ -316,7 +316,8 @@ async function insertAudit(
   client: PoolClient,
   member: AuthenticatedMember,
   action: string,
-  appointmentId: string,
+  entityType: "appointment" | "encounter",
+  entityId: string,
   details: Record<string, unknown>,
 ) {
   await client.query(
@@ -324,12 +325,13 @@ async function insertAudit(
       INSERT INTO audit_events
         (actor_id, action, entity_type, entity_id, details, actor_name, actor_role)
       VALUES
-        ($1::uuid, $2, 'appointment', $3, $4::jsonb, $5, $6)
+        ($1::uuid, $2, $3, $4, $5::jsonb, $6, $7)
     `,
     [
       member.id,
       action,
-      appointmentId,
+      entityType,
+      entityId,
       JSON.stringify(details),
       member.displayName,
       member.primaryRole,
@@ -563,7 +565,7 @@ export function createAppointmentsRouter(database: Pool): Router {
           `Appointment scheduled for ${startsAt.toISOString()}`,
           { appointment_id: appointmentId },
         );
-        await insertAudit(client, member, "schedule", appointmentId, {
+        await insertAudit(client, member, "schedule", "appointment", appointmentId, {
           patient_id: lockedPatient.id,
           clinician_id: clinician?.id ?? null,
           starts_at: startsAt.toISOString(),
@@ -729,7 +731,7 @@ export function createAppointmentsRouter(database: Pool): Router {
           to_status: target,
         },
       );
-      await insertAudit(client, member, target, idCheck.data, {
+      await insertAudit(client, member, target, "appointment", idCheck.data, {
         from_status: existing.status,
         to_status: target,
         ...(encounterId ? { encounter_id: encounterId } : {}),
@@ -840,7 +842,7 @@ export function createAppointmentsRouter(database: Pool): Router {
           `Appointment rescheduled to ${startsAt.toISOString()}`,
           { appointment_id: idCheck.data },
         );
-        await insertAudit(client, member, "reschedule", idCheck.data, {
+        await insertAudit(client, member, "reschedule", "appointment", idCheck.data, {
           old_starts_at: existing.scheduled_at.toISOString(),
           new_starts_at: startsAt.toISOString(),
         });
