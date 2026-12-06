@@ -170,6 +170,20 @@ def provision_roles(
                     sql.Identifier(roles.app_user)
                 )
             )
+            for login in (roles.app_user, roles.analytics_user, "medicore_analytics_reader"):
+                connection.execute(
+                    sql.SQL(
+                        "ALTER DEFAULT PRIVILEGES FOR ROLE {} IN SCHEMA public "
+                        "REVOKE ALL ON SEQUENCES FROM {}"
+                    ).format(sql.Identifier(owner), sql.Identifier(login))
+                )
+                connection.execute(
+                    sql.SQL(
+                        "ALTER DEFAULT PRIVILEGES FOR ROLE {} IN SCHEMA public "
+                        "REVOKE ALL ON FUNCTIONS FROM {}"
+                    ).format(sql.Identifier(owner), sql.Identifier(login))
+                )
+
             connection.execute(
                 sql.SQL(
                     "ALTER DEFAULT PRIVILEGES FOR ROLE {} IN SCHEMA public "
