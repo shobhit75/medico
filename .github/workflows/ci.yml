@@ -181,38 +181,45 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v7
-      - name: Validate Compose configuration
+      - name: Validate OCI Compose overlay
         run: |
-          cp .env.example .env
-          docker compose config --quiet
-      - name: Start complete Compose stack and wait for health
-        run: docker compose up -d --build --wait --wait-timeout 240
+          cp .env.oracle.example .env.oracle
+          sed -i 's|^DOMAIN=.*|DOMAIN=:80|' .env.oracle
+          dc() { docker compose --env-file .env.oracle -f docker-compose.yml -f docker-compose.oracle.yml "$@"; }
+          dc config --quiet
+      - name: Start secured MongoDB and current app, then migrate and start parallel APIs
+        run: |
+          dc() { docker compose --env-file .env.oracle -f docker-compose.yml -f docker-compose.oracle.yml "$@"; }
+          dc up -d --build --wait --wait-timeout 240 mongo postgres backend frontend caddy
+          dc run --build --rm db-migrate
+          dc run --build --rm db-migrate
+          dc up -d --build --wait --wait-timeout 240 express-api analytics-service
       - name: Apply relational migrations twice and verify API through frontend proxy
         run: |
           docker compose run --build --rm db-migrate
           docker compose run --build --rm db-migrate
-          docker compose exec -T express-api node -e "fetch('http://127.0.0.1:8002/health/ready').then(async r=>{if(!r.ok)throw new Error('Express readiness failed: '+r.status);console.log(await r.text())}).catch(e=>{console.error(e);process.exit(1)})"
-          test "$(docker compose exec -T postgres psql -U medicore -d medicore_relational -Atc "SELECT rolsuper FROM pg_roles WHERE rolname='medicore_app'")" = "f"
-          test "$(docker compose exec -T postgres psql -U medicore -d medicore_relational -Atc "SELECT has_table_privilege('medicore_app','public.patients','SELECT') AND has_table_privilege('medicore_app','public.patients','INSERT')")" = "t"
-          test "$(docker compose exec -T postgres psql -U medicore -d medicore_relational -Atc "SELECT has_table_privilege('medicore_analytics','public.analytics_operations_summary','SELECT') AND NOT has_table_privilege('medicore_analytics','public.patients','SELECT') AND NOT has_table_privilege('medicore_analytics','public.patients','INSERT')")" = "t"
-          test "$(docker compose exec -T postgres psql -U medicore -d medicore_relational -Atc "SELECT has_table_privilege('medicore_app','public.audit_events','INSERT') AND NOT has_table_privilege('medicore_app','public.audit_events','UPDATE') AND NOT has_table_privilege('medicore_app','public.audit_events','DELETE')")" = "t"
-          docker compose exec -T analytics-service python -c "import urllib.request; print(urllib.request.urlopen('http://127.0.0.1:8003/health/ready').read().decode())"
-          curl --fail --silent --show-error http://127.0.0.1:8080/api/health/live
-          curl --fail --silent --show-error http://127.0.0.1:8080/api/health/ready
-          docker compose exec -T postgres psql -U medicore -d medicore_relational -Atc "SELECT count(*) FROM schema_migrations" | grep -qx "16"
-          docker compose exec -T postgres pg_dump -U medicore -d medicore_relational --format=custom > /tmp/medicore-assessment.dump
-          docker compose exec -T postgres createdb -U medicore medicore_restore_check
-          docker compose exec -T postgres pg_restore -U medicore -d medicore_restore_check --no-owner --no-acl < /tmp/medicore-assessment.dump
-          docker compose exec -T postgres psql -U medicore -d medicore_restore_check -Atc "SELECT count(*) FROM schema_migrations" | grep -qx "16"
-          docker compose exec -T postgres dropdb -U medicore medicore_restore_check
-          docker compose exec -T backend python -c 'import os; from pymongo import MongoClient; d=MongoClient(os.environ["MONGO_URL"])["medicore"]; d.ci_backup_probe.insert_one({"kind":"synthetic-compose-backup-check","value":42})'
-          docker compose exec -T backend python scripts/mongo_archive.py dump --database medicore --output /tmp/medicore-mongo-backup.jsonl.gz
-          docker compose exec -T backend python scripts/mongo_archive.py restore --archive /tmp/medicore-mongo-backup.jsonl.gz --target-database medicore_restore_check
-          docker compose exec -T backend python -c 'import os; from pymongo import MongoClient; d=MongoClient(os.environ["MONGO_URL"])["medicore_restore_check"]; x=d.ci_backup_probe.find_one({"kind":"synthetic-compose-backup-check"}); assert x and x["value"] == 42; print("MongoDB logical dump/restore verified")'
-          docker compose exec -T backend python -c 'import os; from pymongo import MongoClient; c=MongoClient(os.environ["MONGO_URL"]); c.drop_database("medicore_restore_check"); c["medicore"].ci_backup_probe.drop()'
+          dc exec -T express-api node -e "fetch('http://127.0.0.1:8002/health/ready').then(async r=>{if(!r.ok)throw new Error('Express readiness failed: '+r.status);console.log(await r.text())}).catch(e=>{console.error(e);process.exit(1)})"
+          test "$(dc exec -T postgres psql -U medicore -d medicore_relational -Atc "SELECT rolsuper FROM pg_roles WHERE rolname='medicore_app'")" = "f"
+          test "$(dc exec -T postgres psql -U medicore -d medicore_relational -Atc "SELECT has_table_privilege('medicore_app','public.patients','SELECT') AND has_table_privilege('medicore_app','public.patients','INSERT')")" = "t"
+          test "$(dc exec -T postgres psql -U medicore -d medicore_relational -Atc "SELECT has_table_privilege('medicore_analytics','public.analytics_operations_summary','SELECT') AND NOT has_table_privilege('medicore_analytics','public.patients','SELECT') AND NOT has_table_privilege('medicore_analytics','public.patients','INSERT')")" = "t"
+          test "$(dc exec -T postgres psql -U medicore -d medicore_relational -Atc "SELECT has_table_privilege('medicore_app','public.audit_events','INSERT') AND NOT has_table_privilege('medicore_app','public.audit_events','UPDATE') AND NOT has_table_privilege('medicore_app','public.audit_events','DELETE')")" = "t"
+          dc exec -T analytics-service python -c "import urllib.request; print(urllib.request.urlopen('http://127.0.0.1:8003/health/ready').read().decode())"
+          curl --fail --silent --show-error http://127.0.0.1/api/health/live
+          curl --fail --silent --show-error http://127.0.0.1/api/health/ready
+          dc exec -T postgres psql -U medicore -d medicore_relational -Atc "SELECT count(*) FROM schema_migrations" | grep -qx "16"
+          dc exec -T postgres pg_dump -U medicore -d medicore_relational --format=custom > /tmp/medicore-assessment.dump
+          dc exec -T postgres createdb -U medicore medicore_restore_check
+          dc exec -T postgres pg_restore -U medicore -d medicore_restore_check --no-owner --no-acl < /tmp/medicore-assessment.dump
+          dc exec -T postgres psql -U medicore -d medicore_restore_check -Atc "SELECT count(*) FROM schema_migrations" | grep -qx "16"
+          dc exec -T postgres dropdb -U medicore medicore_restore_check
+          dc exec -T backend python -c 'import os; from pymongo import MongoClient; d=MongoClient(os.environ["MONGO_URL"])["medicore"]; d.ci_backup_probe.insert_one({"kind":"synthetic-compose-backup-check","value":42})'
+          dc exec -T backend python scripts/mongo_archive.py dump --database medicore --output /tmp/medicore-mongo-backup.jsonl.gz
+          dc exec -T backend python scripts/mongo_archive.py restore --archive /tmp/medicore-mongo-backup.jsonl.gz --target-database medicore_restore_check
+          dc exec -T backend python -c 'import os; from pymongo import MongoClient; d=MongoClient(os.environ["MONGO_URL"])["medicore_restore_check"]; x=d.ci_backup_probe.find_one({"kind":"synthetic-compose-backup-check"}); assert x and x["value"] == 42; print("MongoDB logical dump/restore verified")'
+          dc exec -T backend python -c 'import os; from pymongo import MongoClient; c=MongoClient(os.environ["MONGO_URL"]); c.drop_database("medicore_restore_check"); c["medicore"].ci_backup_probe.drop()'
       - name: Stop Compose stack
         if: always()
-        run: docker compose down --volumes --remove-orphans
+        run: dc down --volumes --remove-orphans
 
   e2e-smoke:
     needs: frontend
