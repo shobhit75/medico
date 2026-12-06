@@ -23,7 +23,7 @@ POSTGRES_FILE="$BACKUP_DIR/medicore-postgres-$STAMP.dump"
 MONGO_CONTAINER_FILE="/tmp/medicore-mongo-$STAMP.jsonl.gz"
 MONGO_FILE="$BACKUP_DIR/medicore-mongo-$STAMP.jsonl.gz"
 
-compose exec -T postgres sh -c 'pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB" --format=custom' > "$POSTGRES_FILE"
+compose exec -T postgres sh -c 'PGPASSWORD="$POSTGRES_PASSWORD" pg_dump -U "$POSTGRES_USER" -d "$POSTGRES_DB" --format=custom' > "$POSTGRES_FILE"
 compose exec -T backend python scripts/mongo_archive.py dump --database "$(grep '^DB_NAME=' "$ENV_FILE" | tail -1 | cut -d= -f2-)" --output "$MONGO_CONTAINER_FILE"
 compose cp "backend:$MONGO_CONTAINER_FILE" "$MONGO_FILE"
 compose exec -T backend rm -f "$MONGO_CONTAINER_FILE"
