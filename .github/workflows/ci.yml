@@ -189,10 +189,8 @@ jobs:
         run: docker compose up -d --build --wait --wait-timeout 240
       - name: Apply relational migrations twice and verify API through frontend proxy
         run: |
-          docker compose exec -T backend python -m postgres.migrate
-          docker compose exec -T backend python -m postgres.migrate
-          docker compose exec -T backend python -m postgres.provision_roles
-          docker compose exec -T backend python -m postgres.provision_roles
+          docker compose run --rm db-migrate
+          docker compose run --rm db-migrate
           docker compose exec -T express-api node -e "fetch('http://127.0.0.1:8002/health/ready').then(async r=>{if(!r.ok)throw new Error('Express readiness failed: '+r.status);console.log(await r.text())}).catch(e=>{console.error(e);process.exit(1)})"
           test "$(docker compose exec -T postgres psql -U medicore -d medicore_relational -Atc "SELECT rolsuper FROM pg_roles WHERE rolname='medicore_app'")" = "f"
           test "$(docker compose exec -T postgres psql -U medicore -d medicore_relational -Atc "SELECT has_table_privilege('medicore_app','public.patients','SELECT') AND has_table_privilege('medicore_app','public.patients','INSERT')")" = "t"
