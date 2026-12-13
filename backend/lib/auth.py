@@ -1,6 +1,7 @@
 """Role-based access: the role list is CODE (ships on every publish), each person's
 role is DATA (a `users` doc keyed by the Clerk user id)."""
 
+import hashlib
 import os
 
 import requests
@@ -16,9 +17,10 @@ DEFAULT_ROLE = "front_desk"
 RETIRED_ROLES: dict[str, str] = {}  # removed role -> role its people move to
 RANK = {r: len(ROLES) - i for i, r in enumerate(ROLES)}
 
-# Which Clerk instance signed the person in: the first publish copies preview users into Live's database.
+# Which Clerk instance signed the person in: preview and live users are separate.
 ENV = "live" if os.environ.get("CLERK_PUBLISHABLE_KEY", "").startswith("pk_live_") else "preview"
 IN_ENV = {"env": {"$in": [ENV, None]}}
+_ADMIN_POLICY_FIELD = "_admin_email_policy"
 
 
 def effective_role(role) -> str:
@@ -26,42 +28,123 @@ def effective_role(role) -> str:
     return role if role in ROLES else DEFAULT_ROLE
 
 
+def _admin_policy_key() -> str:
+    """Fingerprint the allowlist so existing accounts are rechecked when it changes."""
+    emails = sorted({
+        item.strip().lower()
+        for item in os.environ.get("ADMIN_EMAIL", "").split(",")
+        if item.strip()
+    })
+    if not emails:
+        return ""
+    return hashlib.sha256(",".join(emails).encode("utf-8")).hexdigest()
+
+
 def _clerk_user(user_id: str) -> dict:
-    r = requests.get(f"https://api.clerk.com/v1/users/{user_id}", timeout=10,
-                     headers={"Authorization": f"Bearer {os.environ.get('CLERK_SECRET_KEY', '')}",
-                              "User-Agent": "emergent-app"})
+    r = requests.get(
+        f"https://api.clerk.com/v1/users/{user_id}",
+        timeout=10,
+        headers={
+            "Authorization": f"Bearer {os.environ.get('CLERK_SECRET_KEY', '')}",
+            "User-Agent": "emergent-app",
+        },
+    )
     r.raise_for_status()
     return r.json()
 
 
 def _is_admin_email(clerk_user: dict) -> bool:
-    admins = {e.strip().lower() for e in os.environ.get("ADMIN_EMAIL", "").split(",") if e.strip()}
-    return any(e["email_address"].lower() in admins and (e.get("verification") or {}).get("status") == "verified"
-               for e in clerk_user.get("email_addresses", []))
+    admins = {
+        e.strip().lower()
+        for e in os.environ.get("ADMIN_EMAIL", "").split(",")
+        if e.strip()
+    }
+    return any(
+        e.get("email_address", "").lower() in admins
+        and (e.get("verification") or {}).get("status") == "verified"
+        for e in clerk_user.get("email_addresses", [])
+    )
+
+
+def _has_allowlisted_email(clerk_user: dict) -> bool:
+    """Whether Clerk has an allowlisted address, even if it is not verified yet."""
+    admins = {
+        e.strip().lower()
+        for e in os.environ.get("ADMIN_EMAIL", "").split(",")
+        if e.strip()
+    }
+    return any(
+        e.get("email_address", "").lower() in admins
+        for e in clerk_user.get("email_addresses", [])
+    )
 
 
 async def current_member(user: dict = Depends(require_user)) -> dict:
-    """The signed-in person's app record; created on first sign-in (admin if ADMIN_EMAIL matches)."""
+    """Load the app role and safely bootstrap verified allowlisted admins."""
     uid = user["user_id"]
+    policy_key = _admin_policy_key()
     member = await db.users.find_one({"user_id": uid}, {"_id": 0})
+
     if member is None or not member.get("role"):
-        # First sign-in: one Clerk lookup for email/name and the admin decision.
+        # First sign-in: fetch Clerk identity and assign admin only for a verified allowlisted email.
         name, email, is_admin = "", "", False
+        clerk_checked = False
+        allowlisted_but_unverified = False
         try:
             cu = _clerk_user(uid)
-            email = next((e["email_address"] for e in cu.get("email_addresses", [])), "")
+            clerk_checked = True
+            email = next((e.get("email_address", "") for e in cu.get("email_addresses", [])), "")
             name = " ".join(filter(None, [cu.get("first_name"), cu.get("last_name")])).strip() or email
             is_admin = _is_admin_email(cu)
+            allowlisted_but_unverified = _has_allowlisted_email(cu) and not is_admin
         except Exception:
             pass
-        role = "admin" if is_admin else DEFAULT_ROLE
+
+        insert_doc = {"user_id": uid, "name": name, "email": email,
+                      "role": "admin" if is_admin else DEFAULT_ROLE}
+        # Cache a completed non-admin check, but retry if Clerk could not be reached or
+        # the matching address is still awaiting verification.
+        if clerk_checked and policy_key and not allowlisted_but_unverified:
+            insert_doc[_ADMIN_POLICY_FIELD] = policy_key
         member = await db.users.find_one_and_update(
             {"user_id": uid},
-            {"$setOnInsert": {"user_id": uid, "name": name, "email": email, "role": role}},
-            upsert=True, projection={"_id": 0}, return_document=ReturnDocument.AFTER,
+            {"$setOnInsert": insert_doc},
+            upsert=True,
+            projection={"_id": 0},
+            return_document=ReturnDocument.AFTER,
         )
+
+    # Existing records created before ADMIN_EMAIL was corrected were never promoted:
+    # the old code only checked the allowlist during first-user creation.
+    if (
+        policy_key
+        and member.get("role") != "admin"
+        and member.get(_ADMIN_POLICY_FIELD) != policy_key
+    ):
+        try:
+            cu = _clerk_user(uid)
+            if _is_admin_email(cu):
+                await db.users.update_one(
+                    {"user_id": uid},
+                    {"$set": {"role": "admin", _ADMIN_POLICY_FIELD: policy_key}},
+                )
+                member["role"] = "admin"
+            elif not _has_allowlisted_email(cu):
+                await db.users.update_one(
+                    {"user_id": uid},
+                    {"$set": {_ADMIN_POLICY_FIELD: policy_key}},
+                )
+            # If an allowlisted address exists but is unverified, leave it unchecked.
+            # The next request after verification will evaluate it again.
+        except Exception:
+            # Fail closed: preserve the current role if Clerk cannot be verified.
+            pass
+
     if member.get("env") != ENV:
         await db.users.update_one({"user_id": uid}, {"$set": {"env": ENV}})
+
+    # Never expose the internal allowlist fingerprint to the frontend.
+    member.pop(_ADMIN_POLICY_FIELD, None)
     return {**member, "env": ENV, "role": effective_role(member.get("role"))}
 
 
