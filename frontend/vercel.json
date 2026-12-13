@@ -3,6 +3,10 @@
     {
       "source": "/api/:path*",
       "destination": "https://3.104.53.36/api/:path*"
+    },
+    {
+      "source": "/(.*)",
+      "destination": "/index.html"
     }
   ]
 }
